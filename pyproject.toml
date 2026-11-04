@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "git-rewind"
+dynamic = ["version"]
+description = "Undo almost anything in Git without ever losing work: plain-English timeline, safe snapshots, real redo."
+readme = "README.md"
+requires-python = ">=3.8"
+license = { text = "MIT" }
+keywords = ["git", "undo", "redo", "reflog", "cli", "recovery"]
+classifiers = [
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Topic :: Software Development :: Version Control :: Git",
+]
+
+[project.scripts]
+git-rewind = "git_rewind.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "git_rewind.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]

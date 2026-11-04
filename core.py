@@ -1,0 +1,224 @@
+"""Core Git logic for git-rewind. Standard library only."""
+
+import os
+import re
+import subprocess
+import time
+
+SNAPSHOT_NS = "refs/rewind/"
+
+
+class RewindError(Exception):
+    """A problem we can explain to the user in one sentence."""
+
+
+class Repo:
+    def __init__(self, path="."):
+        self.path = path
+        out = self._run(["rev-parse", "--show-toplevel"], check=False)
+        if out.returncode != 0:
+            raise RewindError("This folder is not inside a Git repository.")
+        self.top = out.stdout.strip()
+
+    # ---------- plumbing ----------
+    def _run(self, args, env=None, check=True, cwd=None):
+        full_env = dict(os.environ)
+        if env:
+            full_env.update(env)
+        try:
+            res = subprocess.run(
+                ["git"] + list(args), cwd=cwd or self.path, env=full_env,
+                capture_output=True, text=True, encoding="utf-8", errors="replace",
+            )
+        except FileNotFoundError:
+            raise RewindError("Git is not installed or not on your PATH.")
+        if check and res.returncode != 0:
+            raise RewindError(res.stderr.strip() or "git %s failed" % args[0])
+        return res
+
+    def git(self, *args, **kw):
+        return self._run(args, **kw).stdout.strip()
+
+    def ok(self, *args):
+        return self._run(args, check=False).returncode == 0
+
+    # ---------- state ----------
+    def head(self):
+        out = self._run(["rev-parse", "--verify", "-q", "HEAD"], check=False)
+        return out.stdout.strip() or None
+
+    def branch(self):
+        """Current branch name, or None when HEAD is detached."""
+        out = self._run(["symbolic-ref", "--short", "-q", "HEAD"], check=False)
+        return out.stdout.strip() or None
+
+    def git_path(self, name):
+        p = self.git("rev-parse", "--git-path", name)
+        return p if os.path.isabs(p) else os.path.join(self.path, p)
+
+    def operation_in_progress(self):
+        checks = {
+            "rebase-merge": "a rebase", "rebase-apply": "a rebase",
+            "MERGE_HEAD": "a merge", "CHERRY_PICK_HEAD": "a cherry-pick",
+            "REVERT_HEAD": "a revert",
+        }
+        for name, label in checks.items():
+            if os.path.exists(self.git_path(name)):
+                return label
+        return None
+
+    def is_dirty(self):
+        return bool(self.git("status", "--porcelain"))
+
+    def short(self, sha):
+        return sha[:7]
+
+    # ---------- timeline ----------
+    def timeline(self, limit=20):
+        """Entries newest-first. Each entry's sha is the state AFTER that action."""
+        ref = self.branch() or "HEAD"
+        res = self._run(["reflog", "show", "-n%d" % limit,
+                         "--format=%H%x1f%gs%x1f%ct", ref], check=False)
+        entries = []
+        for line in res.stdout.splitlines():
+            parts = line.split("\x1f")
+            if len(parts) == 3:
+                entries.append({"sha": parts[0], "raw": parts[1],
+                                "text": describe(parts[1]), "time": int(parts[2])})
+        return entries
+
+    # ---------- restore points ----------
+    def snapshot(self, reason="manual"):
+        """Save HEAD + the whole working tree (incl. untracked files) under
+        refs/rewind/. Does not touch the user's branch, index or files."""
+        head = self.head()
+        idx = self.git_path("rewind-index")
+        env = {"GIT_INDEX_FILE": idx}
+        try:
+            if os.path.exists(idx):
+                os.remove(idx)
+            if head:
+                self._run(["read-tree", head], env=env, cwd=self.top)
+            self._run(["add", "-A"], env=env, cwd=self.top)
+            tree = self._run(["write-tree"], env=env, cwd=self.top).stdout.strip()
+        finally:
+            if os.path.exists(idx):
+                os.remove(idx)
+        msg = "git-rewind restore point\n\nbranch: %s\nhead: %s\nreason: %s\n" % (
+            self.branch() or "(detached)", head or "none", reason)
+        args = ["commit-tree", tree, "-m", msg]
+        if head:
+            args += ["-p", head]
+        env = {"GIT_AUTHOR_NAME": "git-rewind", "GIT_AUTHOR_EMAIL": "rewind@localhost",
+               "GIT_COMMITTER_NAME": "git-rewind", "GIT_COMMITTER_EMAIL": "rewind@localhost"}
+        commit = self._run(args, env=env).stdout.strip()
+        name = SNAPSHOT_NS + str(time.time_ns())
+        self.git("update-ref", name, commit)
+        return name
+
+    def points(self):
+        """Restore points, newest first."""
+        res = self._run(["for-each-ref", "--sort=-refname",
+                         "--format=%(refname)%1f%(objectname)%1f%(committerdate:unix)%1f%(contents)%1e",
+                         SNAPSHOT_NS], check=False)
+        out = []
+        for rec in res.stdout.split("\x1e"):
+            rec = rec.strip("\n")
+            if not rec:
+                continue
+            parts = rec.split("\x1f")
+            if len(parts) < 4:
+                continue
+            meta = dict(re.findall(r"^(branch|head|reason): (.*)$", parts[3], re.M))
+            out.append({"ref": parts[0], "snap": parts[1], "time": int(parts[2]),
+                        "branch": meta.get("branch", "?"), "head": meta.get("head", "none"),
+                        "reason": meta.get("reason", "")})
+        return out
+
+    def restore_point(self, point):
+        """Put branch + working tree back exactly as saved in `point`."""
+        if self.operation_in_progress():
+            raise RewindError("Finish or abort %s first." % self.operation_in_progress())
+        cur = self.branch() or "(detached)"
+        if point["branch"] != cur:
+            raise RewindError("That restore point was made on '%s' but you are on '%s'. "
+                              "Run: git switch %s" % (point["branch"], cur, point["branch"]))
+        self.snapshot("before restoring a restore point")
+        if point["head"] != "none":
+            self.git("reset", "--hard", point["head"])
+        removed = self.git("diff", "--name-only", "--diff-filter=D",
+                           point["head"] if point["head"] != "none" else "HEAD",
+                           point["snap"]).splitlines() if point["head"] != "none" else []
+        for f in removed:
+            p = os.path.join(self.top, f)
+            if os.path.isfile(p):
+                os.remove(p)
+        self._run(["checkout", point["snap"], "--", "."], cwd=self.top)
+        self._run(["reset", "-q"], check=False, cwd=self.top)
+
+    # ---------- analysis ----------
+    def commits_between(self, a, b):
+        """Commits reachable from b but not from a, newest first, as (sha, subject)."""
+        out = self.git("log", "--format=%h%x1f%s", "%s..%s" % (a, b))
+        return [tuple(l.split("\x1f", 1)) for l in out.splitlines() if l]
+
+    def pushed(self, sha):
+        """Names of remote branches that already contain `sha`."""
+        out = self._run(["branch", "-r", "--contains", sha], check=False).stdout
+        return [l.strip() for l in out.splitlines() if l.strip() and "->" not in l]
+
+    def lost_commits(self, limit=300):
+        """Commits seen in the reflog that no branch, tag or remote can reach."""
+        res = self._run(["reflog", "show", "--all", "-n%d" % limit,
+                         "--format=%H%x1f%gs%x1f%ct"], check=False)
+        seen, lost = set(), []
+        for line in res.stdout.splitlines():
+            parts = line.split("\x1f")
+            if len(parts) != 3 or parts[0] in seen:
+                continue
+            seen.add(parts[0])
+            sha = parts[0]
+            held = self._run(["for-each-ref", "--contains", sha, "refs/heads",
+                              "refs/remotes", "refs/tags"], check=False).stdout.strip()
+            if not held:
+                subject = self.git("log", "-1", "--format=%s", sha)
+                lost.append({"sha": sha, "subject": subject, "time": int(parts[2])})
+        return lost
+
+
+# ---------- plain-English descriptions ----------
+_RULES = [
+    (r"^commit \(initial\): (.*)", lambda m: 'You made the first commit: "%s"' % m.group(1)),
+    (r"^commit \(amend\): (.*)", lambda m: 'You amended the last commit: "%s"' % m.group(1)),
+    (r"^commit \(merge\): (.*)", lambda m: "You completed a merge: %s" % m.group(1)),
+    (r"^commit: (.*)", lambda m: 'You committed: "%s"' % m.group(1)),
+    (r"^merge (\S+)", lambda m: "You merged '%s' into this branch" % m.group(1)),
+    (r"^pull.*", lambda m: "You pulled changes from the remote"),
+    (r"^reset: moving to (.*)", lambda m: "You reset the branch to %s" % m.group(1)),
+    (r"^rebase.*", lambda m: "You rebased this branch"),
+    (r"^cherry-pick: (.*)", lambda m: 'You cherry-picked: "%s"' % m.group(1)),
+    (r"^revert: (.*)", lambda m: "You reverted: %s" % m.group(1)),
+    (r"^checkout: moving from (\S+) to (\S+)",
+     lambda m: "You switched from '%s' to '%s'" % (m.group(1), m.group(2))),
+    (r"^branch: Created from (.*)", lambda m: "Branch created from %s" % m.group(1)),
+    (r"^clone: (.*)", lambda m: "Repository cloned"),
+]
+
+
+def describe(raw):
+    for pattern, fn in _RULES:
+        m = re.match(pattern, raw)
+        if m:
+            return fn(m)
+    return raw
+
+
+def ago(ts, now=None):
+    d = int((now or time.time()) - ts)
+    if d < 60:
+        return "just now"
+    for size, unit in ((86400, "day"), (3600, "hour"), (60, "minute")):
+        if d >= size:
+            n = d // size
+            return "%d %s%s ago" % (n, unit, "" if n == 1 else "s")
+    return "just now"
