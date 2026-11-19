@@ -10,6 +10,7 @@ readme = "README.md"
 requires-python = ">=3.8"
 license = { text = "MIT" }
 keywords = ["git", "undo", "redo", "reflog", "cli", "recovery"]
+authors = [{ name = "Rohan Anand" }]
 classifiers = [
   "Environment :: Console",
   "Intended Audience :: Developers",
@@ -26,3 +27,8 @@ version = { attr = "git_rewind.__version__" }
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[project.urls]
+Homepage = "https://github.com/rohan1-alt/git-rewind"
+Issues = "https://github.com/rohan1-alt/git-rewind/issues"
+Changelog = "https://github.com/rohan1-alt/git-rewind/blob/main/CHANGELOG.md"

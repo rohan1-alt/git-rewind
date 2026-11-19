@@ -1,81 +1,93 @@
-# git-rewind
+<div align="center">
 
-**Undo almost anything in Git, without ever losing work.**
+# git rewind
 
-Most Git undo tools just run `git reset` for you. `git rewind` is built around one promise:
-*whatever you do, you can get back to how things were a minute ago.*
+**Undo almost anything in Git. Without ever losing your work.**
 
-```
-$ git rewind
+[![tests](https://github.com/rohan1-alt/git-rewind/actions/workflows/tests.yml/badge.svg)](https://github.com/rohan1-alt/git-rewind/actions/workflows/tests.yml)
+[![license: MIT](https://img.shields.io/badge/license-MIT-a6e3a1.svg)](LICENSE)
+![python](https://img.shields.io/badge/python-3.8%2B-cba6f7.svg)
+![dependencies](https://img.shields.io/badge/dependencies-none-89dceb.svg)
 
-What happened on 'main' (newest first):
+<img src="assets/demo.svg" alt="git rewind demo: pick a step with the arrow keys, undo it, then redo it" width="760">
 
-   0  a05bb9e  You committed: "add login page"            2 minutes ago   <- latest
-   1  2b79ab3  You merged 'feature' into this branch      1 hour ago
-   2  9c41e0d  You rebased this branch                    3 hours ago
+</div>
 
-Which step do you want to undo? 1
-
-Plan: undo this step -> You merged 'feature' into this branch
-  Branch goes back to 9c41e0d.
-  - a05bb9e add login page
-  - 7d3f2aa Merge branch 'feature'
-
-Go ahead? [y/N]: y
-Done. Changed your mind?  git rewind redo
-```
-
-## Why not just use reflog (or another undo tool)?
-
-| | `git reflog` + `reset` | other undo tools | **git-rewind** |
-|---|:-:|:-:|:-:|
-| Plain-English history | no | rarely | **yes** |
-| Saves uncommitted + untracked files first | no | no | **yes** |
-| Real redo ("undo the undo") | manual | rarely | **yes** |
-| Warns if commits were already pushed | no | no | **yes** |
-| Refuses to run mid-rebase / mid-merge | no | no | **yes** |
-| Rescue deleted branches | manual | rarely | **`git rewind lost`** |
-| Automated tests on Linux, macOS, Windows | n/a | varies | **yes** |
+Git's reflog can save you from almost any mistake, but nobody remembers the commands under pressure.
+`git rewind` turns it into a one-keystroke safety net: pick what went wrong, see exactly what will change,
+and know you can always come back.
 
 ## Install
 
 ```
-pip install git-rewind
+pipx install git-rewind
 ```
 
-Because the command is called `git-rewind`, Git lets you type `git rewind`.
-Needs Python 3.8+ and Git. No other dependencies.
+> Not on PyPI yet? Install straight from GitHub:
+> `pipx install git+https://github.com/rohan1-alt/git-rewind.git`
+>
+> No pipx? `pip install git-rewind` works too. Needs Python 3.8+ and Git. No other dependencies.
 
-## Commands
+## Prefer clicking? Open the window
+
+```
+git rewind ui
+```
+
+A dark, clickable window opens (it runs only on your own computer): pick a step, see what changes, press Undo. Redo and restore points are one click away. No commands to remember.
+
+## Use (terminal)
+
+```
+git rewind
+```
+
+Use the arrow keys to pick a step, press Enter, confirm. That's it. Changed your mind? `git rewind redo`.
 
 | Command | What it does |
 |---|---|
-| `git rewind` | Pick a recent step and undo it |
+| `git rewind` | Pick a recent step (arrow keys, live preview) and undo it |
 | `git rewind --last` | Undo the latest step right away |
 | `git rewind --dry-run` | Show exactly what would happen, change nothing |
 | `git rewind redo` | Undo the undo |
 | `git rewind snapshot -m "before experiment"` | Save a restore point of your branch and files now |
-| `git rewind points` | List restore points |
-| `git rewind restore 2` | Go back to restore point number 2 |
-| `git rewind lost` | Find and rescue deleted branches and dropped commits |
+| `git rewind points` / `show N` / `restore N` | List, inspect and restore restore points |
+| `git rewind lost` | Rescue deleted branches and dropped commits |
+| `git rewind lost --deep` | Deeper scan: finds **dropped stashes** too |
+| `git rewind prune --keep 20` | Clean up old restore points (also automatic) |
 
-Useful flags: `-y` skip confirmation, `-n 30` show more history, `--pick N` undo step N (for scripts),
-`--hard` overwrite uncommitted changes that conflict (they are still saved first).
+Handy flags: `-y` skip confirmation, `-n 30` more history, `--pick N` for scripts, `--hard` to overwrite conflicting edits (still saved first).
+
+## What makes it different
+
+- **It never loses your work.** Before every undo it saves your branch *and* your whole working tree, including new untracked files.
+- **Real redo.** Undo the undo, as many times as you like.
+- **Plain English.** "You merged 'feature' into this branch", not `HEAD@{3}: merge feature: Merge made by the 'ort' strategy`.
+- **Looks before it leaps.** Live preview, `--dry-run`, a warning if the commits are already pushed, and it refuses to run in the middle of a rebase or merge.
+- **Finds what Git "lost".** Deleted branches, dropped commits, dropped stashes.
+- **Zero dependencies, runs everywhere.** Linux, macOS and Windows, tested in CI.
 
 ## How it keeps your work safe
 
-Before every undo, `git rewind` saves your branch position **and your entire working tree**
-(including new, untracked files) as a hidden restore point under `refs/rewind/`.
-It does this without touching your branch, your staging area or your files.
-If something would overwrite your edits, it stops and tells you instead.
+Restore points live under `refs/rewind/` in your repository. Creating one doesn't touch your branch,
+your staging area or your files. If an undo would overwrite your uncommitted edits, `git rewind` stops and
+tells you instead. The newest 100 restore points are kept automatically.
 
-## Good to know
+## FAQ
 
-- Restore points keep your files but not what was staged vs. unstaged.
-- Restore points work per branch. If you are on another branch, switch first.
-- Undoing commits you already pushed means you would have to force-push; `git rewind` warns you,
-  and `git revert` is the better tool for shared branches.
-- Git eventually deletes unreferenced objects (about 90 days by default), so `lost` is for recent mistakes.
+**`git rewind` says "not a git command" on Windows.**
+Python's scripts folder isn't on your PATH. Install with `pipx install git-rewind` then run `pipx ensurepath`
+and open a new terminal. Until then, `python -m git_rewind` always works.
+
+**Can it undo things I already pushed?**
+It can move your local branch back, but you would have to force-push. `git rewind` warns you; for shared
+branches, `git revert` is the better tool.
+
+**Can it recover something from months ago?**
+Git eventually deletes unreferenced objects (around 90 days by default), so `lost` is for recent mistakes.
+
+**Does it remember what was staged vs. unstaged?**
+Restore points keep your files, but not the staged/unstaged split.
 
 ## Develop
 
@@ -84,6 +96,8 @@ pip install -e .
 python -m unittest discover -s tests -v
 ```
 
+Issues and pull requests are welcome.
+
 ## License
 
-MIT
+MIT, by Rohan Anand.

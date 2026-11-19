@@ -2,7 +2,9 @@ import os
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
+from git_rewind import cli
 from git_rewind.cli import main
 from git_rewind.core import Repo, describe
 
@@ -44,6 +46,13 @@ class RewindTests(unittest.TestCase):
         self.assertEqual(describe("commit: fix bug"), 'You committed: "fix bug"')
         self.assertIn("switched", describe("checkout: moving from a to b"))
         self.assertIn("rebased", describe("rebase (finish): returning to refs/heads/x"))
+
+    def test_own_moves_are_labelled_and_hashes_are_short(self):
+        self.run_cli("--last", "-y")
+        texts = [e["text"] for e in Repo(self.d).timeline()]
+        self.assertEqual(texts[0], "git-rewind restored an earlier state")
+        sha = "a" * 40
+        self.assertEqual(describe("reset: moving to " + sha), "You reset the branch to aaaaaaa")
 
     def test_undo_last_commit_and_redo(self):
         self.assertEqual(self.run_cli("--last", "-y"), 0)
@@ -126,6 +135,41 @@ class RewindTests(unittest.TestCase):
         self.run_cli("snapshot")
         self.assertEqual(sh(self.d, "rev-parse", "HEAD"), head)
         self.assertEqual(sh(self.d, "status", "--porcelain"), "A  g.txt")
+
+    def test_interactive_picker_is_wired_into_undo(self):
+        with mock.patch.object(cli, "can_interact", return_value=True), \
+             mock.patch.object(cli, "pick", return_value=0):
+            self.assertEqual(self.run_cli("-y"), 0)
+        self.assertEqual(sh(self.d, "log", "-1", "--format=%s"), "two")
+
+    def test_quitting_the_picker_changes_nothing(self):
+        before = sh(self.d, "rev-parse", "HEAD")
+        with mock.patch.object(cli, "can_interact", return_value=True), \
+             mock.patch.object(cli, "pick", return_value=None):
+            self.assertEqual(self.run_cli("-y"), 0)
+        self.assertEqual(sh(self.d, "rev-parse", "HEAD"), before)
+
+    def test_prune_keeps_only_the_newest(self):
+        for i in range(5):
+            self.run_cli("snapshot", "-m", "s%d" % i)
+        self.assertEqual(self.run_cli("prune", "--keep", "2"), 0)
+        pts = Repo(self.d).points()
+        self.assertEqual([p["reason"] for p in pts], ["s4", "s3"])
+
+    def test_deep_scan_finds_a_dropped_stash(self):
+        write(self.d, "f.txt", "half-finished work")
+        sh(self.d, "stash")
+        sh(self.d, "stash", "drop")
+        found = Repo(self.d).dangling_commits()
+        stashes = [f for f in found if f["kind"] == "stash"]
+        self.assertEqual(len(stashes), 1)
+        self.assertTrue(stashes[0]["subject"].startswith("WIP on main"))
+
+    def test_show_a_restore_point(self):
+        write(self.d, "wip.txt", "wip")
+        self.run_cli("snapshot", "-m", "demo")
+        self.assertEqual(self.run_cli("show", "1"), 0)
+        self.assertEqual(self.run_cli("show", "9"), 1)
 
     def test_not_a_repo(self):
         with tempfile.TemporaryDirectory() as empty:

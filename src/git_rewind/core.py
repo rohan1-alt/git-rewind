@@ -6,6 +6,9 @@ import subprocess
 import time
 
 SNAPSHOT_NS = "refs/rewind/"
+# Makes our own resets show up in the reflog as "rewind: ..." so we can label them.
+REWIND_ENV = {"GIT_REFLOG_ACTION": "rewind"}
+MAX_POINTS = 100  # oldest restore points are cleaned up automatically beyond this
 
 
 class RewindError(Exception):
@@ -114,6 +117,7 @@ class Repo:
         commit = self._run(args, env=env).stdout.strip()
         name = SNAPSHOT_NS + str(time.time_ns())
         self.git("update-ref", name, commit)
+        self.prune(MAX_POINTS)
         return name
 
     def points(self):
@@ -145,7 +149,7 @@ class Repo:
                               "Run: git switch %s" % (point["branch"], cur, point["branch"]))
         self.snapshot("before restoring a restore point")
         if point["head"] != "none":
-            self.git("reset", "--hard", point["head"])
+            self.git("reset", "--hard", point["head"], env=REWIND_ENV)
         removed = self.git("diff", "--name-only", "--diff-filter=D",
                            point["head"] if point["head"] != "none" else "HEAD",
                            point["snap"]).splitlines() if point["head"] != "none" else []
@@ -182,8 +186,43 @@ class Repo:
                               "refs/remotes", "refs/tags"], check=False).stdout.strip()
             if not held:
                 subject = self.git("log", "-1", "--format=%s", sha)
-                lost.append({"sha": sha, "subject": subject, "time": int(parts[2])})
+                lost.append({"sha": sha, "subject": subject, "time": int(parts[2]),
+                             "kind": "commit"})
         return lost
+
+    def undo_to(self, reason, target, hard=False):
+        """Snapshot, then move the branch to `target`. Keeps uncommitted work safe."""
+        ref = self.snapshot("before undoing: " + reason)
+        try:
+            self.git("reset", "--hard" if hard else "--keep", target, env=REWIND_ENV)
+        except RewindError:
+            self.git("update-ref", "-d", ref)
+            raise
+
+    def prune(self, keep=20):
+        """Delete all but the newest `keep` restore points. Returns how many were removed."""
+        pts = self.points()
+        for p in pts[keep:]:
+            self._run(["update-ref", "-d", p["ref"]], check=False)
+        return max(0, len(pts) - keep)
+
+    def dangling_commits(self, limit=60):
+        """Deep scan with `git fsck`: finds dropped stashes and long-orphaned commits."""
+        res = self._run(["fsck", "--no-reflogs", "--no-progress"], check=False)
+        shas = [l.split()[-1] for l in res.stdout.splitlines() if l.startswith("dangling commit")]
+        found = []
+        for sha in shas[:limit]:
+            info = self._run(["log", "-1", "--format=%ct%x1f%P%x1f%s", sha], check=False).stdout.strip()
+            parts = info.split("\x1f")
+            if len(parts) != 3:
+                continue
+            ts, parents, subject = parts
+            if subject.startswith(("index on ", "untracked files on ")):
+                continue  # internal helper commits that belong to a stash
+            is_stash = len(parents.split()) == 2 and re.match(r"^(WIP on|On) [^:]+: ", subject)
+            found.append({"sha": sha, "subject": subject, "time": int(ts or 0),
+                          "kind": "stash" if is_stash else "commit"})
+        return sorted(found, key=lambda x: -x["time"])
 
 
 # ---------- plain-English descriptions ----------
@@ -194,7 +233,8 @@ _RULES = [
     (r"^commit: (.*)", lambda m: 'You committed: "%s"' % m.group(1)),
     (r"^merge (\S+)", lambda m: "You merged '%s' into this branch" % m.group(1)),
     (r"^pull.*", lambda m: "You pulled changes from the remote"),
-    (r"^reset: moving to (.*)", lambda m: "You reset the branch to %s" % m.group(1)),
+    (r"^rewind: .*", lambda m: "git-rewind restored an earlier state"),
+    (r"^reset: moving to (.*)", lambda m: "You reset the branch to %s" % _short(m.group(1))),
     (r"^rebase.*", lambda m: "You rebased this branch"),
     (r"^cherry-pick: (.*)", lambda m: 'You cherry-picked: "%s"' % m.group(1)),
     (r"^revert: (.*)", lambda m: "You reverted: %s" % m.group(1)),
@@ -203,6 +243,10 @@ _RULES = [
     (r"^branch: Created from (.*)", lambda m: "Branch created from %s" % m.group(1)),
     (r"^clone: (.*)", lambda m: "Repository cloned"),
 ]
+
+
+def _short(ref):
+    return ref[:7] if re.fullmatch(r"[0-9a-f]{40}", ref) else ref
 
 
 def describe(raw):
