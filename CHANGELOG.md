@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.4.1
+- Redesigned `git rewind ui`: app-style layout, visual timeline showing which steps get undone, stat tiles and keyboard shortcuts.
+
 ## 0.4.0
 - `git rewind ui`: a clickable window for undo, redo and restore points. Local only, protected by a random token.
 
