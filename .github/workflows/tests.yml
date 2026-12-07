@@ -3,10 +3,19 @@ on: [push, pull_request]
 jobs:
   test:
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
         python: ["3.8", "3.12"]
-    runs-on: ${{ matrix.os }}
+        # Python 3.8 builds are available for Ubuntu 24.04 and Intel macOS.
+        include:
+          - os: ubuntu-latest
+            python: "3.8"
+            runner: ubuntu-24.04
+          - os: macos-latest
+            python: "3.8"
+            runner: macos-15-intel
+    runs-on: ${{ matrix.runner || matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
