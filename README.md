@@ -36,6 +36,17 @@ git rewind ui
 
 A dark, clickable window opens (it runs only on your own computer): pick a step, see what changes, press Undo. Redo and restore points are one click away. No commands to remember.
 
+## No terminal? Use the browser extension
+
+The `extension/` folder is a pop-up for Edge and Chrome that works on **GitHub itself**: open any of your
+repos, click the git rewind icon, pick a commit, press **Rewind**. A backup branch is always created first,
+and **Undo last rewind** puts it back.
+
+1. Open `edge://extensions` (or `chrome://extensions`), turn on **Developer mode**, click **Load unpacked**, choose the `extension` folder.
+2. Click the icon on a repo page and follow the one-time token setup (a fine-grained token with *Contents: Read and write*).
+
+It moves the branch on GitHub (not the folder on your computer), so run `git pull` afterwards. Branch protection rules may block it, which is a good thing.
+
 ## Use (terminal)
 
 ```

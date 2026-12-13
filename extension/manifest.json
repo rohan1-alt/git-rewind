@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "git rewind for GitHub",
+  "version": "0.5.1",
+  "description": "Move a GitHub branch back to an earlier commit in one click. A backup branch is always created first.",
+  "action": { "default_popup": "popup.html", "default_title": "git rewind" },
+  "permissions": ["storage", "activeTab"],
+  "host_permissions": ["https://api.github.com/*"],
+  "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" }
+}

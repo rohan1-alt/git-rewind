@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1
+- Extension redesign: aurora background, glass cards, timeline rail, loading shimmer, rewind animation, guided token setup.
+
+## 0.5.0
+- New browser extension (Edge/Chrome) to rewind a branch on GitHub from a pop-up, with automatic backup branches and undo.
+
 ## 0.4.1
 - Redesigned `git rewind ui`: app-style layout, visual timeline showing which steps get undone, stat tiles and keyboard shortcuts.
 

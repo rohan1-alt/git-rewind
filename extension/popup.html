@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="color-scheme" content="dark"><title>git rewind</title>
+<style>
+:root{--bg:#0d0d17;--glass:rgba(30,30,46,.72);--line:rgba(205,214,244,.1);--fg:#cdd6f4;--dim:#8087a2;--pu:#cba6f7;--gr:#a6e3a1;--rd:#f38ba8;--cy:#89dceb;--yl:#f9e2af}
+*{box-sizing:border-box}
+body{position:relative;width:400px;min-height:440px;margin:0;overflow-x:hidden;background:var(--bg);color:var(--fg);font:13.5px/1.45 "Segoe UI Variable","Segoe UI",system-ui,sans-serif}
+body:before{content:"";position:absolute;z-index:0;left:-30%;top:-190px;width:160%;height:340px;background:conic-gradient(from 90deg,#cba6f7,#89dceb,#a6e3a1,#f38ba8,#cba6f7);filter:blur(80px);opacity:.3;animation:spin 18s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+header,#app,#toast{position:relative;z-index:1}
+.mono{font-family:ui-monospace,"Cascadia Code",Consolas,monospace}
+header{display:flex;align-items:center;gap:10px;padding:16px 18px 12px}
+header svg{width:24px;height:24px;fill:var(--pu);filter:drop-shadow(0 0 8px rgba(203,166,247,.9))}
+header b{font-size:17px;background:linear-gradient(90deg,#cba6f7,#89dceb);-webkit-background-clip:text;background-clip:text;color:transparent}
+.repo{margin-left:auto;display:flex;align-items:center;gap:7px;padding:3px 11px;border-radius:99px;font-size:12px;color:var(--fg);background:var(--glass);border:1px solid var(--line);max-width:200px}
+.repo:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--gr);box-shadow:0 0 8px var(--gr);flex:none}.repo span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#app{padding:4px 18px 8px}
+h2{margin:14px 0 8px;font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim)}
+.card{background:var(--glass);backdrop-filter:blur(12px);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px}
+select,input{width:100%;color:var(--fg);background:var(--glass);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font:inherit;transition:.15s}
+select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%238087a2' stroke-width='2'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center}
+select:focus,input:focus{outline:0;border-color:var(--pu);box-shadow:0 0 0 3px rgba(203,166,247,.2)}option{background:#1e1e2e}
+#list{max-height:232px;overflow:auto;margin:2px -4px 10px 0;padding-right:4px}
+::-webkit-scrollbar{width:8px}::-webkit-scrollbar-thumb{background:rgba(205,214,244,.15);border-radius:9px}
+.rail{position:relative;padding-left:22px}.rail:before{content:"";position:absolute;left:6px;top:12px;bottom:12px;width:2px;border-radius:2px;background:linear-gradient(#f38ba8,#cba6f7 60%,rgba(205,214,244,.12))}
+.c{position:relative;display:flex;gap:8px;padding:9px 12px;margin-bottom:7px;background:var(--glass);border:1px solid var(--line);border-radius:13px;cursor:pointer;transition:.15s;animation:in .4s both;animation-delay:calc(var(--i)*35ms)}
+@keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.c:before{content:"";position:absolute;left:-21px;top:50%;margin-top:-6px;width:12px;height:12px;border-radius:50%;background:var(--bg);border:2px solid var(--dim);transition:.15s}
+.c:hover{transform:translateX(3px);border-color:rgba(205,214,244,.3)}
+.c.gone{background:rgba(243,139,168,.08);border-color:rgba(243,139,168,.28)}.c.gone:before{background:var(--rd);border-color:var(--rd);box-shadow:0 0 10px var(--rd)}
+.c.sel{border-color:var(--pu);box-shadow:0 0 0 1px var(--pu),0 8px 26px rgba(203,166,247,.22)}.c.sel:before{background:var(--pu);border-color:var(--pu);box-shadow:0 0 0 5px rgba(203,166,247,.25),0 0 12px var(--pu)}
+.c.out{animation:out .48s forwards}@keyframes out{to{opacity:0;transform:translateX(70px) scale(.94);filter:blur(5px)}}
+.m{flex:1;min-width:0}.t{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.s{font-size:11.5px;color:var(--dim)}.s i{font-style:normal;color:var(--cy)}
+.tag{align-self:center;font-size:10px;letter-spacing:.04em;text-transform:uppercase;padding:2px 8px;border-radius:99px;color:var(--cy);border:1px solid rgba(137,220,235,.4);white-space:nowrap}
+.sum{padding:11px 14px;border-radius:13px;background:linear-gradient(135deg,rgba(243,139,168,.14),rgba(203,166,247,.14));border:1px solid var(--line);margin-bottom:6px}.sum b{font-size:17px;color:var(--rd)}.sum small{display:block;color:var(--dim);margin-top:2px}
+.warn{color:var(--yl);font-size:12px;margin:4px 2px}
+button{font:600 13px "Segoe UI",system-ui,sans-serif;border:1px solid var(--line);background:var(--glass);color:var(--fg);padding:10px 14px;border-radius:12px;cursor:pointer;transition:.15s}
+button:hover:not(:disabled){border-color:var(--pu);transform:translateY(-1px)}button:disabled{opacity:.4;cursor:default}
+.primary{border:0;color:#14141f;background:linear-gradient(135deg,#cba6f7,#89b4fa);box-shadow:0 6px 20px rgba(203,166,247,.35)}
+.danger{border:0;color:#14141f;background:linear-gradient(135deg,#f38ba8,#fab387);box-shadow:0 6px 20px rgba(243,139,168,.35)}
+.row{display:flex;gap:8px;margin-top:9px}.row>*{flex:1}
+.stp{display:flex;gap:11px;align-items:flex-start;margin:9px 0}.n{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;color:#14141f;background:linear-gradient(135deg,#cba6f7,#89dceb)}
+.sk{height:46px;margin-bottom:8px;border-radius:13px;background:linear-gradient(90deg,rgba(205,214,244,.05) 25%,rgba(205,214,244,.13) 50%,rgba(205,214,244,.05) 75%);background-size:200% 100%;animation:sh 1.2s infinite}@keyframes sh{to{background-position:-200% 0}}
+#toast{display:none;margin:0 18px 16px;padding:11px 14px;border-radius:13px;background:var(--glass);border:1px solid var(--gr);box-shadow:0 0 20px rgba(166,227,161,.15);font-size:12.5px;word-break:break-word;animation:in .3s both}#toast.err{border-color:var(--rd);box-shadow:0 0 20px rgba(243,139,168,.15)}
+</style>
+<header><svg viewBox="0 0 24 24"><path d="M11 6v12L2 12zM22 6v12l-9-6z"/></svg><b class="mono">git rewind</b><div class="repo mono" id="repoBox"><span id="repo">no repo</span></div></header>
+<div id="app"></div><div id="toast"></div>
+<script type="module" src="popup.js"></script></html>
