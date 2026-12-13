@@ -7,7 +7,7 @@
 [![Tests on main](https://github.com/rohan1-alt/git-rewind/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/rohan1-alt/git-rewind/actions/workflows/tests.yml?query=branch%3Amain)
 [![Requires Python 3.8 or newer](https://img.shields.io/badge/python-3.8%2B-cba6f7.svg)](pyproject.toml)
 [![MIT license](https://img.shields.io/badge/license-MIT-a6e3a1.svg)](LICENSE)
-[![Contributions welcome](https://img.shields.io/badge/contributions-welcome-89dceb.svg)](CONTRIBUTION.md)
+[![Contributions welcome](https://img.shields.io/badge/contributions-welcome-89dceb.svg)](CONTRIBUTING.md)
 
 <img src="assets/demo.svg" alt="git rewind demo: pick a step with the arrow keys, undo it, then redo it" width="760">
 
@@ -106,7 +106,7 @@ pip install -e .
 python -m unittest discover -s tests -v
 ```
 
-For setup instructions, bug reports, and pull requests, see the [contribution guide](CONTRIBUTION.md).
+For setup instructions, bug reports, and pull requests, see the [contribution guide](CONTRIBUTING.md).
 
 ## License
 
