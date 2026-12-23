@@ -1,5 +1,7 @@
 <div align="center">
 
+![Git Rewind night drive](src/git_rewind/drive.webp)
+
 # git rewind
 
 **Preview a Git undo, save a restore point, and move your branch back.**
@@ -39,7 +41,7 @@ From a source checkout, build and install the local extension with Python and th
 ```sh
 cd vscode
 python package.py
-code --install-extension git-rewind-0.1.0.vsix
+code --install-extension git-rewind-0.2.0.vsix
 ```
 
 Select the double-arrow icon in the Activity Bar. Expand a revision and click a filename to see

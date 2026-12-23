@@ -3,7 +3,7 @@
   "displayName": "Git Rewind",
   "description": "Explore reflog history, compare snapshots and rescue individual files as unsaved copies.",
   "publisher": "rohan1-alt",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "license": "MIT",
   "repository": {"type":"git","url":"https://github.com/rohan1-alt/git-rewind.git"},
   "engines": {"vscode": "^1.85.0"},
@@ -16,6 +16,7 @@
     "viewsContainers": {"activitybar":[{"id":"gitRewind","title":"Git Rewind","icon":"rewind.svg"}]},
     "views": {"gitRewind":[{"id":"rewind.history","name":"Recovery"}]},
     "commands": [
+      {"command":"rewind.visual","title":"Git Rewind: Open Visual Timeline","icon":"$(graph)"},
       {"command":"rewind.refresh","title":"Git Rewind: Refresh","icon":"$(refresh)"},
       {"command":"rewind.snapshot","title":"Git Rewind: Save Snapshot","icon":"$(device-camera)"},
       {"command":"rewind.widget","title":"Git Rewind: Open Desktop Widget","icon":"$(link-external)"},
@@ -25,6 +26,7 @@
     ],
     "menus": {
       "view/title":[
+        {"command":"rewind.visual","when":"view == rewind.history","group":"navigation@0"},
         {"command":"rewind.snapshot","when":"view == rewind.history","group":"navigation@1"},
         {"command":"rewind.widget","when":"view == rewind.history","group":"navigation@2"},
         {"command":"rewind.refresh","when":"view == rewind.history","group":"navigation@3"}

@@ -5,7 +5,7 @@ from xml.sax.saxutils import escape
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parent
-FILES = ["package.json", "README.md", "LICENSE", "rewind.svg", "extension.js", "git.js"]
+FILES = ["package.json", "README.md", "LICENSE", "rewind.svg", "extension.js", "git.js", "visual.js", "timeline.html", "theme.css", "drive.webp"]
 
 
 def build():
@@ -39,6 +39,9 @@ def build():
  <Default Extension="js" ContentType="application/javascript"/>
  <Default Extension="json" ContentType="application/json"/>
  <Default Extension="md" ContentType="text/markdown"/>
+ <Default Extension="html" ContentType="text/html"/>
+ <Default Extension="css" ContentType="text/css"/>
+ <Default Extension="webp" ContentType="image/webp"/>
  <Default Extension="svg" ContentType="image/svg+xml"/>
  <Override PartName="/extension/LICENSE" ContentType="text/plain"/>
 </Types>"""
@@ -47,7 +50,8 @@ def build():
         for filename, data in [("extension.vsixmanifest", manifest), ("[Content_Types].xml", types)]:
             archive.writestr(ZipInfo(filename), data, compress_type=ZIP_DEFLATED)
         for filename in FILES:
-            archive.writestr(ZipInfo("extension/" + filename), (ROOT / filename).read_bytes(),
+            base = ROOT.parent / "src/git_rewind" if filename in ("theme.css", "drive.webp") else ROOT
+            archive.writestr(ZipInfo("extension/" + filename), (base / filename).read_bytes(),
                              compress_type=ZIP_DEFLATED)
     print(target.resolve())
 

@@ -121,3 +121,35 @@ test('sidebar routes a deleted file into an untitled copy via the VS Code API',a
   assert.equal(copy.content,'rescue me');
   assert.equal(await git(root,'status','--porcelain'),'');
 });
+
+test('visual timeline uses the selected Git objects for comparison and copy',async t=>{
+  const root=await setup(t);
+  for (const text of ['first','second']) {
+    fs.writeFileSync(path.join(root,'notes.txt'),text);
+    await git(root,'add','.');
+    await git(root,'commit','-qm',text);
+  }
+  let receive, message, compared, copied;
+  const webview={
+    onDidReceiveMessage(fn){receive=fn;},
+    postMessage(m){message=m;}
+  };
+  const api={
+    window:{createWebviewPanel:()=>({webview,onDidDispose(){}})}, ViewColumn:{Active:1},
+    commands:{executeCommand:(id,file)=>{compared=file;}}
+  };
+  require('./visual').openTimeline(api,root,async (cwd,id)=>{copied=await readBlob(cwd,id);});
+  assert.match(webview.html,/data:image\/webp;base64,UklG/);
+  assert.doesNotMatch(webview.html,/__ART__|__NONCE__|__THEME__/);
+  new (require('node:vm').Script)(webview.html.split(/<script nonce="[^"]+">/)[1].split('</script>')[0]);
+  await receive({action:'refresh'});
+  assert.equal(message.history.length,1);
+  await receive({action:'select',seq:1,tab:'history',index:0});
+  assert.equal(message.files[0].file,'notes.txt');
+  await receive({action:'rescue',i:0,seq:0});
+  assert.equal(copied,undefined);
+  await receive({action:'rescue',i:0,seq:1});
+  assert.equal(copied,'first');
+  await receive({action:'compare',i:0,seq:1});
+  assert.equal(await readBlob(root,compared.newId),'second');
+});

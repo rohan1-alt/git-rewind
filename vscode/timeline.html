@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'nonce-__NONCE__'; script-src 'nonce-__NONCE__'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Git Rewind</title>
+<style nonce="__NONCE__">__THEME__</style>
+<main>
+<header>
+<svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+<rect width="32" height="32" rx="10" fill="#c5b3ff"/>
+<path fill="#241b3b" d="M5 16 15 9v14zm10 0L25 9v14z"/></svg>
+Git Rewind
+<button class="push" id="refresh">Refresh</button>
+</header>
+<div class="hero">
+<h1>Loading…</h1>
+<div class="row"><svg width="15" height="16" viewBox="0 0 16 16" stroke="currentColor" fill="none" stroke-width="1.6"><circle cx="4" cy="3" r="2"/><circle cx="4" cy="13" r="2"/><circle cx="12" cy="4" r="2"/><path d="M4 5v6m0 0q0-3 4-3t4-2"/></svg>
+<span id="branch"></span><code id="hash"></code></div>
+<div id="status">Reading local history</div>
+</div>
+<nav><button id="history">Timeline</button><button id="points">Restore points</button></nav>
+<div class="grid">
+<div id="list"></div>
+<section id="detail" aria-live="polite">Checking history…</section>
+</div>
+<footer id="caption">Compare with HEAD or open an unsaved copy. Your branch stays in place.</footer>
+</main>
+<script nonce="__NONCE__">
+const host=acquireVsCodeApi();
+const $=q=>document.querySelector(q), list=$('#list'), panel=$('#detail');
+let state, tab='history', seq=0, selected=-1;
+function el(tag,text,cls=''){
+ const node=document.createElement(tag);
+ node.textContent=text;
+ node.className=cls;
+ return node;
+}
+function choose(index){
+ selected=index;
+ const entry=state[tab][index];
+ Array.from(list.children).forEach((btn,i)=>btn.setAttribute('aria-pressed',i===index));
+ panel.replaceChildren(el('small','Compare with HEAD'),el('h2',entry.text));
+ const route=el('div','','route');
+ route.append(el('code',entry.sha.slice(0,7)),'→',el('code',state.head.slice(0,7)));
+ panel.append(route,el('p','Checking files…'));
+ host.postMessage({action:'select',tab,index,seq:++seq});
+}
+function render(next){
+ tab=next;
+ ++seq;
+ list.replaceChildren();
+ list.scrollTop=0;
+ for(const id of ['history','points']) $('#'+id).setAttribute('aria-pressed',id===tab);
+ if(!state)return;
+ state[tab].forEach((e,i)=>{
+   const btn=el('button','','entry');
+   btn.title=e.text;
+   btn.append(el('span',e.text.replace(/^commit: /,'')));
+   const meta=el('div','','meta');
+   meta.append(el('b',e.sha.slice(0,7)),e.branch||new Date(e.time*1000).toLocaleDateString());
+   btn.append(meta);
+   btn.onclick=()=>choose(i);
+   list.append(btn);
+ });
+ if(list.children.length)choose(0);
+ else panel.replaceChildren(el('h2',tab==='history'?'No earlier entries':'No restore points'),
+   el('p',tab==='history'?'Make a commit and refresh this view.':'Use the camera in the sidebar to save a snapshot.'));
+}
+function showFiles(message){
+ const label=panel.querySelector('p');
+ label.textContent=message.total===0?'No file differences':message.total===1?'1 changed file':
+   (message.total>500?'First 500 of ':'')+message.total+' changed files';
+ message.files.forEach(({file,status},i)=>{
+   const row=el('div','','file');
+   const name=el('b',file);
+   name.title=file;
+   row.append(el('i',status,status==='D'?'out':status==='A'?'back':''),name);
+   for(const action of status==='A'?['compare']:['compare','rescue']){
+     const button=el('button',action==='compare'?'Compare':'Open copy');
+     button.setAttribute('aria-label',button.textContent+' · '+file);
+     button.onclick=()=>host.postMessage({action,i,seq:message.seq});
+     row.append(button);
+   }
+   panel.append(row);
+ });
+}
+window.addEventListener('message',({data:m})=>{
+ if(m.type==='state'){
+   state=m;
+   $('h1').textContent=$('h1').title=m.name;
+   $('#branch').textContent=m.branch;
+   $('#hash').textContent=m.head.slice(0,7);
+   $('#status').textContent='●  '+m.history.length+' earlier steps';
+   render(tab);
+ }else if(m.type==='files' && m.seq===seq)showFiles(m);
+ else if(m.type==='error' && (m.seq===undefined || m.seq===seq)){
+   panel.replaceChildren(el('p',m.text,'warn'));
+   $('#status').textContent='Refresh to retry';
+ }
+});
+list.addEventListener('keydown',e=>{
+ if(!['ArrowUp','ArrowDown'].includes(e.key))return;
+ e.preventDefault();
+ choose(Math.max(0,Math.min(list.children.length-1,selected+(e.key==='ArrowDown'?1:-1))));
+ list.children[selected].focus();
+});
+$('#history').onclick=()=>render('history');
+$('#points').onclick=()=>render('points');
+$('#refresh').onclick=()=>host.postMessage({action:'refresh'});
+$('#refresh').click();
+</script></html>

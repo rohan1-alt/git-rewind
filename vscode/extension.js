@@ -121,6 +121,10 @@ function activate(context) {
     const copy=await v.workspace.openTextDocument({content,language});
     await v.window.showTextDocument(copy,{preview:false});
   }
+  register('visual',async ()=>{
+    const root=await pickRoot();
+    if (root) require('./visual').openTimeline(v,root,rescue);
+  });
   register('refresh',refresh);
   register('compare',async ({root,file,oldId,newId,sha,head})=>{
     const title=path.posix.basename(file)+' · '+sha.slice(0,7)+' ↔ HEAD '+head.slice(0,7);
