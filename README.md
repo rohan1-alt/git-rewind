@@ -28,6 +28,23 @@ git rewind --version
 If you use a Python virtual environment, you can install with
 `python -m pip install git+https://github.com/rohan1-alt/git-rewind.git`.
 
+## Recover a single file in VS Code
+
+The [VS Code extension](vscode/README.md) lets you browse local reflog entries and restore points,
+compare two versions in the editor, and open a deleted file as an **unsaved copy**.
+History and single-file recovery work with Git alone. The snapshot and widget buttons use the CLI above.
+
+From a source checkout, build and install the local extension with Python and the VS Code CLI.
+
+```sh
+cd vscode
+python package.py
+code --install-extension git-rewind-0.1.0.vsix
+```
+
+Select the double-arrow icon in the Activity Bar. Expand a revision and click a filename to see
+the diff, or hover and click the copy icon to rescue the older text.
+
 ## Keep Git Rewind beside your editor
 
 Run this inside a local repository, or use `git rewind -C /path/to/repo widget`.
