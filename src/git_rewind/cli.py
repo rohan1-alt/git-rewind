@@ -231,7 +231,7 @@ def cmd_snapshot(repo, a):
 
 def cmd_ui(repo, a):
     from .webui import serve
-    serve(repo, open_browser=not a.no_open)
+    serve(repo, open_browser=not a.no_open, widget=a.cmd == "widget")
     return 0
 
 
@@ -307,6 +307,8 @@ def build_parser():
     s.add_argument("-m", "--message")
     u = sub.add_parser("ui", help="open the clickable window (no commands needed)")
     u.add_argument("--no-open", action="store_true", help="just print the address")
+    w = sub.add_parser("widget", help="open a compact desktop window")
+    w.add_argument("--no-open", action="store_true", help="just print the address")
     pr = sub.add_parser("prune", help="delete old restore points")
     pr.add_argument("--keep", type=int, default=20, help="how many to keep (default 20)")
     l = sub.add_parser("lost", help="find and rescue lost commits, deleted branches, dropped stashes")
@@ -320,7 +322,7 @@ def main(argv=None):
     a = build_parser().parse_args(argv)
     handlers = {None: cmd_undo, "redo": cmd_redo, "points": cmd_points, "show": cmd_show,
                 "restore": cmd_restore, "snapshot": cmd_snapshot, "prune": cmd_prune, "ui": cmd_ui,
-                "lost": cmd_lost}
+                "lost": cmd_lost, "widget": cmd_ui}
     try:
         repo = Repo(a.path)
         return handlers[a.cmd](repo, a)

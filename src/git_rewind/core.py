@@ -95,7 +95,7 @@ class Repo:
         """Save HEAD + the whole working tree (incl. untracked files) under
         refs/rewind/. Does not touch the user's branch, index or files."""
         head = self.head()
-        idx = self.git_path("rewind-index")
+        idx = os.path.abspath(self.git_path("rewind-index"))
         env = {"GIT_INDEX_FILE": idx}
         try:
             if os.path.exists(idx):

@@ -28,13 +28,32 @@ git rewind --version
 If you use a Python virtual environment, you can install with
 `python -m pip install git+https://github.com/rohan1-alt/git-rewind.git`.
 
-## Prefer clicking? Open the window
+## Keep Git Rewind beside your editor
 
-```
-git rewind ui
+Run this inside a local repository, or use `git rewind -C /path/to/repo widget`.
+
+```sh
+git rewind widget
 ```
 
-A dark, clickable window opens (it runs only on your own computer): pick a step, see what changes, press Undo. Redo and restore points are one click away. No commands to remember.
+The widget requests a compact app window in Chrome, Chromium or Edge when detected.
+Other browsers open a compact page. Use **Pin on top** if your browser offers it.
+Keep the original window open while pinned. Close the floating window to return.
+For a wider, two-column view use `git rewind ui`.
+
+- Check staged, edited and new files. The visible window refreshes every 15 seconds.
+- Choose **+ Snapshot** before an experiment. Name it so you can find it later.
+- Pick a **Timeline** action to preview moving back to just before it. Use ↑ and ↓ to explore.
+  Check the destination hash, outgoing and returning commits, and file summary before confirming.
+- To redo, open **Restore points** and select the automatic point saved before the rewind.
+  This list only shows points for the current branch.
+
+Both windows require a branch with a commit. You can snapshot local edits, but must commit
+or stash them before rewinding or restoring. Snapshots omit ignored files and separate staged
+versions. The terminal commands remain available for more advanced recovery.
+
+The server listens on loopback. Keep its private URL to yourself. Use `--no-open` to print
+the address without launching a browser. Stop the server with Ctrl+C in the terminal.
 
 ## No terminal? Use the browser extension
 

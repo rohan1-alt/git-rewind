@@ -1,6 +1,6 @@
 import http.client
 import json
-import re
+from pathlib import Path
 import subprocess
 import tempfile
 import threading
@@ -20,7 +20,9 @@ class WebUITests(unittest.TestCase):
         d = self.d = self.tmp.name
         sh(d, "init", "-q", "-b", "main"); sh(d, "config", "user.email", "t@t.t"); sh(d, "config", "user.name", "T")
         for n in ("one", "two", "three"):
-            open(d + "/f.txt", "w").write(n); sh(d, "add", "-A"); sh(d, "commit", "-qm", n)
+            Path(d, "f.txt").write_text(n)
+            sh(d, "add", "-A")
+            sh(d, "commit", "-qm", n)
         self.httpd, self.token = make_server(Repo(d))
         self.port = self.httpd.server_address[1]
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
@@ -54,12 +56,66 @@ class WebUITests(unittest.TestCase):
         st = json.loads(data)
         self.assertEqual(code, 200)
         self.assertEqual(st["branch"], "main")
-        step = st["steps"][0]
-        self.assertEqual(self.call("POST", "/api/undo", {"i": 0, "sha": "0" * 40})[0], 400)  # stale history
-        self.assertEqual(self.call("POST", "/api/undo", {"i": 0, "sha": step["sha"]})[0], 200)
+        step = self.payload(st)
+        self.assertEqual(self.call("POST", "/api/undo", dict(step, sha="0" * 40))[0], 400)  # stale history
+        self.assertEqual(self.call("POST", "/api/undo", step)[0], 200)
         self.assertEqual(sh(self.d, "log", "-1", "--format=%s"), "two")
-        self.assertEqual(self.call("POST", "/api/redo", {})[0], 200)
+        self.assertEqual(self.call("POST", "/api/redo", self.payload(self.state(), "points"))[0], 200)
         self.assertEqual(sh(self.d, "log", "-1", "--format=%s"), "three")
+
+
+    def state(self):
+        return json.loads(self.call("GET", "/api/state")[1])
+
+    def payload(self, st, key="steps"):
+        return dict(st[key][0], context={"branch": st["branch"], "head": st["head"]})
+
+    def test_preview_and_stale_destination(self):
+        step = self.payload(self.state())
+        code, data = self.call("POST", "/api/preview", step)
+        self.assertEqual(code, 200)
+        self.assertEqual(json.loads(data)["removed"], 1)
+        self.assertIn("f.txt", data)
+        self.assertFalse(self.state()["points"])
+        self.assertEqual(self.call("POST", "/api/undo", dict(step, target=step["sha"]))[0], 400)
+        sh(self.d, "switch", "-c", "feature")
+        self.assertEqual(self.call("POST", "/api/undo", step)[0], 400)
+
+    def test_dirty_and_staged_files_block_undo_even_with_hard(self):
+        step = self.payload(self.state())
+        path = Path(self.d, "f.txt")
+        path.write_text("staged")
+        sh(self.d, "add", ".")
+        path.write_text("edit")
+        Path(self.d, "new file").write_text("new")
+        self.assertEqual(self.state()["counts"], {"staged": 1, "edited": 1, "new": 1})
+        self.assertEqual(self.call("POST", "/api/undo", dict(step, hard=True))[0], 400)
+        self.assertEqual(path.read_text(), "edit")
+        self.assertEqual(sh(self.d, "show", ":f.txt"), "staged")
+
+    def test_named_point_and_branch_filter(self):
+        ctx = self.payload(self.state())["context"]
+        path = Path(self.d, "note.txt")
+        path.write_text("draft")
+        self.assertEqual(self.call("POST", "/api/snapshot", {"context": ctx, "label": "WIP"})[0], 200)
+        point = self.payload(self.state(), "points")
+        self.assertEqual(point["text"], "WIP")
+        self.assertIn("note.txt", self.call("POST", "/api/preview", point)[1])
+        self.assertEqual(self.call("POST", "/api/redo", point)[0], 400)
+        path.unlink()
+        sh(self.d, "switch", "-c", "other")
+        self.assertFalse(self.state()["points"])
+        sh(self.d, "switch", "main")
+        self.assertEqual(self.call("POST", "/api/redo", point)[0], 200)
+        self.assertEqual(path.read_text(), "draft")
+
+    def test_snapshot_from_nested_directory(self):
+        nested = Path(self.d, "nested")
+        nested.mkdir()
+        (nested / "notes").write_text("work")
+        repo = Repo(str(nested))
+        repo.snapshot()
+        self.assertEqual(repo.git("show", repo.points()[0]["snap"] + ":nested/notes"), "work")
 
 
 if __name__ == "__main__":
