@@ -139,8 +139,8 @@ test('visual timeline uses the selected Git objects for comparison and copy',asy
     commands:{executeCommand:(id,file)=>{compared=file;}}
   };
   require('./visual').openTimeline(api,root,async (cwd,id)=>{copied=await readBlob(cwd,id);});
-  assert.match(webview.html,/data:image\/webp;base64,UklG/);
-  assert.doesNotMatch(webview.html,/__ART__|__NONCE__|__THEME__/);
+  assert.match(webview.html,/function createDeck/);
+  assert.doesNotMatch(webview.html,/__DECK__|__NONCE__|__THEME__/);
   new (require('node:vm').Script)(webview.html.split(/<script nonce="[^"]+">/)[1].split('</script>')[0]);
   await receive({action:'refresh'});
   assert.equal(message.history.length,1);
@@ -152,4 +152,36 @@ test('visual timeline uses the selected Git objects for comparison and copy',asy
   assert.equal(copied,'first');
   await receive({action:'compare',i:0,seq:1});
   assert.equal(await readBlob(root,compared.newId),'second');
+});
+
+test('tape controls map right to newest, cancel pending drags and respect reduced motion', async ()=>{
+  const older={}, newer={}, range={setAttribute(){}}, counter={}, detail={};
+  const hero={insertAdjacentHTML(){},querySelectorAll:()=>[{animate(){assert.fail('motion disabled');}}]};
+  const bar={querySelectorAll:()=>[older,newer],querySelector:q=>q==='input'?range:counter};
+  const elements={'.hero':hero,'.transport':bar,'#detail':detail,'#list':{children:[]}};
+  const root={querySelector:q=>elements[q]};
+  const deck=fs.readFileSync(path.resolve(__dirname,'../src/git_rewind/deck.js'),'utf8');
+  const create=require('node:vm').runInNewContext(deck+'\ncreateDeck',{
+    setTimeout,clearTimeout,matchMedia:()=>({matches:true})
+  });
+  const picks=[];
+  const sync=create(root,i=>{picks.push(i);sync(i,5);});
+  sync(0,5);
+  assert.equal(range.value,4);
+  assert.equal(newer.disabled,true);
+  older.onclick();
+  assert.equal(counter.textContent,'02 / 05');
+  range.value=0;
+  range.oninput();
+  assert.equal(detail.inert,true);
+  range.onchange();
+  assert.equal(older.disabled,true);
+  assert.equal(detail.inert,false);
+  newer.onclick();
+  range.value=4;
+  range.oninput();
+  sync(0,1);
+  assert.equal(bar.hidden,true);
+  await new Promise(done=>setTimeout(done,130));
+  assert.deepEqual(picks,[1,4,3]);
 });

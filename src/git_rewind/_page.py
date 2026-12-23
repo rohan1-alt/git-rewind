@@ -1,12 +1,10 @@
 """Self-contained desktop UI. No remote fonts, scripts, or assets."""
 
-from base64 import b64encode
 from pathlib import Path
 
 _ROOT = Path(__file__).parent
-_THEME = (_ROOT / "theme.css").read_text(encoding="utf-8").replace(
-    "__ART__", b64encode((_ROOT / "drive.webp").read_bytes()).decode("ascii")
-)
+_THEME = (_ROOT / "theme.css").read_text(encoding="utf-8")
+_DECK = (_ROOT / "deck.js").read_text(encoding="utf-8")
 
 PAGE = r"""<!doctype html>
 <html lang="en">
@@ -17,8 +15,8 @@ PAGE = r"""<!doctype html>
 <main id="app">
 <header>
 <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
-<rect width="32" height="32" rx="10" fill="#c5b3ff"/>
-<path fill="#241b3b" d="M5 16 15 9v14zm10 0L25 9v14z"/></svg>
+<rect width="32" height="32" rx="8" fill="#ff572c"/>
+<path fill="#181b1c" d="M5 16 15 9v14zm10 0L25 9v14z"/></svg>
 Git Rewind
 <button class="push" id="pin" hidden>Pin on top</button>
 <button id="refresh" aria-label="Refresh" title="Refresh">
@@ -48,6 +46,8 @@ Git Rewind
 <p id="away" hidden>Git Rewind is pinned. Close the floating window to bring it back here.</p>
 <script>
 const app=document.querySelector('main'), $=q=>app.querySelector(q);
+__DECK__
+const syncDeck=createDeck(app,select);
 const compact=new URLSearchParams(location.search).has('widget');
 if(compact) app.style.maxWidth='470px';
 const dialog=$('dialog'), panel=$('#detail'), list=$('#list');
@@ -107,6 +107,7 @@ function render(){
 async function select(i){
  const request=++revision;
  index=i;
+ syncDeck(i,state[mode].length);
  const s=state[mode][i], restore=mode==='points';
  Array.from(list.children).forEach((el,j)=>el.setAttribute('aria-pressed',j===i));
  panel.replaceChildren();
@@ -168,7 +169,7 @@ async function load(manual=false){
    }else $('#updated').textContent='Checked '+new Date().toLocaleTimeString();
  }catch(e){
    if(!dialog.open&&!writing){
-     ++revision;state=null;list.replaceChildren();$('#save').disabled=true;
+     ++revision;syncDeck(0,0);state=null;list.replaceChildren();$('#save').disabled=true;
      $('#status').textContent='Disconnected';
      panel.textContent='Refresh or restart Git Rewind. '+e.message;
    }
@@ -182,11 +183,11 @@ function ask(path,data,title,copy){
  pending={path,data};
  $('#title').textContent=title;
  $('#copy').textContent=copy;
- $('input').hidden=path!=='snapshot';
- $('input').value='';
+ $('dialog input').hidden=path!=='snapshot';
+ $('dialog input').value='';
  $('#confirm').textContent={snapshot:'Save snapshot',redo:'Restore',undo:'Rewind'}[path];
  dialog.showModal();
- (path==='snapshot'?$('input'):$('#cancel')).focus();
+ (path==='snapshot'?$('dialog input'):$('#cancel')).focus();
 }
 $('#save').onclick=()=>ask('snapshot',{context:context()},'Save a restore point',
  'Includes tracked and new files. Ignored files and separate staged versions are excluded.');
@@ -195,7 +196,7 @@ $('form').onsubmit=async e=>{
  e.preventDefault();
  if(writing)return;
  const {path,data}=pending;
- if(path==='snapshot')data.label=$('input').value;
+ if(path==='snapshot')data.label=$('dialog input').value;
  writing=true;
  ++revision;
  dialog.close();
@@ -215,7 +216,7 @@ $('#timeline').onclick=()=>switchTo('steps');
 $('#points').onclick=()=>switchTo('points');
 $('#refresh').onclick=()=>load(true);
 app.addEventListener('keydown',e=>{
- if(!state||dialog.open||!list.children.length||!['ArrowUp','ArrowDown'].includes(e.key))return;
+ if(e.target.type==='range'||!state||dialog.open||!list.children.length||!['ArrowUp','ArrowDown'].includes(e.key))return;
  e.preventDefault();
  const i=Math.max(0,Math.min(list.children.length-1,index+(e.key==='ArrowUp'?-1:1)));
  select(i);list.children[i].focus();
@@ -237,4 +238,4 @@ pin.onclick=async()=>{
 load();
 setInterval(()=>{if(!app.ownerDocument.hidden)load()},15000);
 window.addEventListener('focus',()=>load());
-</script></html>""".replace("__THEME__", _THEME)
+</script></html>""".replace("__THEME__", _THEME).replace("__DECK__", _DECK)

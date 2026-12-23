@@ -34,4 +34,4 @@ Issues = "https://github.com/rohan1-alt/git-rewind/issues"
 Changelog = "https://github.com/rohan1-alt/git-rewind/blob/main/CHANGELOG.md"
 
 [tool.setuptools.package-data]
-git_rewind = ["theme.css", "drive.webp"]
+git_rewind = ["theme.css", "deck.js"]

@@ -1,6 +1,6 @@
 # Git Rewind for VS Code
 
-Run **Git Rewind: Open Visual Timeline** from the command palette for a full editor tab. The graph button in the Recovery sidebar opens the same view. Select a revision, then choose **Compare** or **Open copy**. Refresh to update the captured HEAD.
+Run **Git Rewind: Open Visual Timeline** from the command palette for a full editor tab. The tape controls browse history without moving the branch. Use the slider or the two arrow buttons. The graph button in the Recovery sidebar opens the same view. Select a revision, then choose **Compare** or **Open copy**. Refresh to update the captured HEAD.
 
 Open **Git Rewind** in the Activity Bar, or run **Git Rewind: Refresh** from the command palette and click **Rewind** on the status bar. Requires desktop VS Code 1.85+, Git on PATH and a trusted folder. No account, remote service or npm install is needed.
 

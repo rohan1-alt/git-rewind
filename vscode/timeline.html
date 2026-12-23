@@ -8,8 +8,8 @@
 <main>
 <header>
 <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
-<rect width="32" height="32" rx="10" fill="#c5b3ff"/>
-<path fill="#241b3b" d="M5 16 15 9v14zm10 0L25 9v14z"/></svg>
+<rect width="32" height="32" rx="8" fill="#ff572c"/>
+<path fill="#181b1c" d="M5 16 15 9v14zm10 0L25 9v14z"/></svg>
 Git Rewind
 <button class="push" id="refresh">Refresh</button>
 </header>
@@ -29,6 +29,8 @@ Git Rewind
 <script nonce="__NONCE__">
 const host=acquireVsCodeApi();
 const $=q=>document.querySelector(q), list=$('#list'), panel=$('#detail');
+__DECK__
+const syncDeck=createDeck(document.querySelector('main'),choose);
 let state, tab='history', seq=0, selected=-1;
 function el(tag,text,cls=''){
  const node=document.createElement(tag);
@@ -38,6 +40,7 @@ function el(tag,text,cls=''){
 }
 function choose(index){
  selected=index;
+ syncDeck(index,state[tab].length);
  const entry=state[tab][index];
  Array.from(list.children).forEach((btn,i)=>btn.setAttribute('aria-pressed',i===index));
  panel.replaceChildren(el('small','Compare with HEAD'),el('h2',entry.text));
@@ -64,8 +67,11 @@ function render(next){
    list.append(btn);
  });
  if(list.children.length)choose(0);
- else panel.replaceChildren(el('h2',tab==='history'?'No earlier entries':'No restore points'),
+ else {
+   syncDeck(0,0);
+   panel.replaceChildren(el('h2',tab==='history'?'No earlier entries':'No restore points'),
    el('p',tab==='history'?'Make a commit and refresh this view.':'Use the camera in the sidebar to save a snapshot.'));
+ }
 }
 function showFiles(message){
  const label=panel.querySelector('p');
@@ -91,7 +97,7 @@ window.addEventListener('message',({data:m})=>{
    $('h1').textContent=$('h1').title=m.name;
    $('#branch').textContent=m.branch;
    $('#hash').textContent=m.head.slice(0,7);
-   $('#status').textContent='●  '+m.history.length+' earlier steps';
+   $('#status').textContent='●  '+m.history.length+(m.history.length===1?' earlier step':' earlier steps');
    render(tab);
  }else if(m.type==='files' && m.seq===seq)showFiles(m);
  else if(m.type==='error' && (m.seq===undefined || m.seq===seq)){

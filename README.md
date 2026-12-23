@@ -1,6 +1,5 @@
 <div align="center">
 
-![Git Rewind night drive](src/git_rewind/drive.webp)
 
 # git rewind
 
@@ -41,7 +40,7 @@ From a source checkout, build and install the local extension with Python and th
 ```sh
 cd vscode
 python package.py
-code --install-extension git-rewind-0.2.0.vsix
+code --install-extension git-rewind-0.3.0.vsix
 ```
 
 Select the double-arrow icon in the Activity Bar. Expand a revision and click a filename to see
@@ -66,6 +65,9 @@ For a wider, two-column view use `git rewind ui`.
   Check the destination hash, outgoing and returning commits, and file summary before confirming.
 - To redo, open **Restore points** and select the automatic point saved before the rewind.
   This list only shows points for the current branch.
+
+Drag the orange slider to browse older entries on the left and newer ones on the right.
+The counter reads from newest (01). Selection only updates the preview.
 
 Both windows require a branch with a commit. You can snapshot local edits, but must commit
 or stash them before rewinding or restoring. Snapshots omit ignored files and separate staged

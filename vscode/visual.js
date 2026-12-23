@@ -7,10 +7,10 @@ const {git,history,snapshots,changes} = require('./git');
 function page() {
   const assets=fs.existsSync(path.join(__dirname,'theme.css')) ? __dirname :
     path.resolve(__dirname,'../src/git_rewind');
-  const theme=fs.readFileSync(path.join(assets,'theme.css'),'utf8')
-    .replace('__ART__',fs.readFileSync(path.join(assets,'drive.webp'),'base64'));
+  const theme=fs.readFileSync(path.join(assets,'theme.css'),'utf8');
+  const deck=fs.readFileSync(path.join(assets,'deck.js'),'utf8');
   return fs.readFileSync(path.join(__dirname,'timeline.html'),'utf8')
-    .replace('__THEME__',theme).replaceAll('__NONCE__',randomUUID());
+    .replace('__THEME__',()=>theme).replace('__DECK__',()=>deck).replaceAll('__NONCE__',randomUUID());
 }
 
 // The webview only sends list positions. Resolve paths and IDs from Git in the host.
