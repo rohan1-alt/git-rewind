@@ -1,0 +1,48 @@
+#tools{display:flex;align-items:center;gap:7px;padding:7px 10px;font-size:12px;background:var(--ink);color:white}
+#tools[aria-expanded=true]{background:var(--orange);color:#151717}
+#toolsMenu{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;padding-bottom:15px}
+#toolsMenu button{text-align:left;display:flex;gap:10px;align-items:center;padding:10px;line-height:1.25}
+#toolsMenu button b{font:12px var(--mono);color:var(--accent)}
+#toolsMenu button[aria-pressed=true]{background:#ffe0cd;border-color:var(--orange)}
+#studio{margin:18px 0 6px}
+#studio h2{font-size:25px;letter-spacing:-1px}
+#studio h3{font-size:15px;margin:12px 0 6px}
+#studio .row{flex-wrap:wrap}
+#studio button{font-size:13px;padding:8px 12px;width:auto}
+#studio .block,#studio .toolList>button{display:block;text-align:left;width:100%;margin:5px 0}
+#studio .block:hover,#studio .toolList>button:hover{border-color:#f47549}
+#studio .toolList{max-height:48vh;overflow:auto;padding:3px}
+#studio .toolList>button[aria-pressed=true]{background:#ffe4d7}
+#studio .row input:not([type=checkbox]),#studio input[type=search]{flex:1;min-width:120px;width:100%;padding:10px 12px;border:1px solid #bdbfb8;border-radius:8px;background:#fff;font:14px var(--mono)}
+#studio .split{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:15px}
+#studio .versions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#studio textarea{width:100%;border:1px solid var(--line);border-radius:10px;resize:vertical;min-height:260px;background:#202524;color:#fcf8ef;font:13px/1.6 var(--mono);padding:12px;tab-size:4;white-space:pre}
+#studio .versions pre{min-height:160px;max-height:420px;overflow:auto;white-space:pre}
+#studio summary{padding:9px 0;color:var(--ink)}
+#studio .statusline{border-left:3px solid var(--orange);padding:7px 11px;background:#fff1e7}
+#studio .commitGraph{position:relative;overflow:auto;max-height:54vh}
+#studio .commitGraph svg{position:absolute;inset:0;pointer-events:none}
+#studio .commitGraph button{display:block;width:100%;height:52px;padding:5px;text-align:left;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;border:none;background:none;border-radius:6px}
+#studio .commitGraph button:hover,#studio .commitGraph button[aria-pressed=true]{background:#ffe6d9}
+#studio .commitGraph code{display:block}
+#studio details{margin-bottom:8px}
+#studio .result{margin-top:14px}
+#studio .subtle{font-size:12px;color:var(--muted)}
+main[data-tool] .hero,main[data-tool] .transport,main[data-tool] nav,main[data-tool] .grid{display:none}
+main[data-tool=machine] .hero{display:flex;height:130px}
+main[data-tool=machine] .reel{max-width:104px}
+main[data-tool=machine] .tape{max-width:245px}
+main[data-tool=machine] .transport{display:flex}
+main[data-tool] #refresh{display:none}
+@container(max-width:680px){
+ #toolsMenu{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #toolsMenu button{font-size:12px}
+ #studio .split,#studio .versions{display:block}
+ #studio .toolList{max-height:28vh}
+ #studio .commitGraph{max-height:32vh}
+ #studio{padding:13px}
+ #studio h2{font-size:21px}
+ #studio .result{margin-top:10px}
+ #pin{font-size:11px;padding:7px}
+}
+@container(max-width:375px){header{flex-wrap:wrap}#pin{order:4}#toolsMenu button b{display:none}}

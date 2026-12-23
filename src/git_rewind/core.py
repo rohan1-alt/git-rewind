@@ -4,6 +4,7 @@ import os
 import re
 import subprocess
 import time
+import tempfile
 
 SNAPSHOT_NS = "refs/rewind/"
 # Makes our own resets show up in the reflog as "rewind: ..." so we can label them.
@@ -95,18 +96,13 @@ class Repo:
         """Save HEAD + the whole working tree (incl. untracked files) under
         refs/rewind/. Does not touch the user's branch, index or files."""
         head = self.head()
-        idx = os.path.abspath(self.git_path("rewind-index"))
-        env = {"GIT_INDEX_FILE": idx}
-        try:
-            if os.path.exists(idx):
-                os.remove(idx)
+        # A terminal guard and several desktop windows can snapshot concurrently.
+        with tempfile.TemporaryDirectory(prefix="rewind-") as temp:
+            env = {"GIT_INDEX_FILE": os.path.join(temp, "index")}
             if head:
                 self._run(["read-tree", head], env=env, cwd=self.top)
             self._run(["add", "-A"], env=env, cwd=self.top)
             tree = self._run(["write-tree"], env=env, cwd=self.top).stdout.strip()
-        finally:
-            if os.path.exists(idx):
-                os.remove(idx)
         msg = "git-rewind restore point\n\nbranch: %s\nhead: %s\nreason: %s\n" % (
             self.branch() or "(detached)", head or "none", reason)
         args = ["commit-tree", tree, "-m", msg]
@@ -150,14 +146,11 @@ class Repo:
         self.snapshot("before restoring a restore point")
         if point["head"] != "none":
             self.git("reset", "--hard", point["head"], env=REWIND_ENV)
-        removed = self.git("diff", "--name-only", "--diff-filter=D",
-                           point["head"] if point["head"] != "none" else "HEAD",
-                           point["snap"]).splitlines() if point["head"] != "none" else []
-        for f in removed:
-            p = os.path.join(self.top, f)
-            if os.path.isfile(p):
-                os.remove(p)
-        self._run(["checkout", point["snap"], "--", "."], cwd=self.top)
+        # Git handles deleted paths, spaces, non-ASCII names and empty snapshots.
+        # Avoid parsing quoted diff output or removing paths by hand.
+        if point["head"] == "none" or not self.ok("diff", "--quiet", point["head"], point["snap"], "--"):
+            self._run(["restore", "--source=" + point["snap"], "--staged", "--worktree", "--", "."],
+                      cwd=self.top)
         self._run(["reset", "-q"], check=False, cwd=self.top)
 
     # ---------- analysis ----------

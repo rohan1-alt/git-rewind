@@ -42,7 +42,7 @@ function createDeck(root, pick) {
     clearTimeout(pending);
     if (i < 0 || i >= count) return;
     pick(i);
-    root.querySelector('#list').children[i]?.scrollIntoView({block:'nearest'});
+    if(!root.dataset?.tool) root.querySelector('#list').children[i]?.scrollIntoView({block:'nearest'});
   }
   older.onclick = () => jump(position+1);
   newer.onclick = () => jump(position-1);

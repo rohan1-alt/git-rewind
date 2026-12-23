@@ -3,7 +3,7 @@
 
 # git rewind
 
-**Preview a Git undo, save a restore point, and move your branch back.**
+**Explore project history, recover code and preview risky Git operations.**
 
 [![Tests on main](https://github.com/rohan1-alt/git-rewind/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/rohan1-alt/git-rewind/actions/workflows/tests.yml?query=branch%3Amain)
 [![Requires Python 3.8 or newer](https://img.shields.io/badge/python-3.8%2B-cba6f7.svg)](pyproject.toml)
@@ -28,6 +28,92 @@ git rewind --version
 
 If you use a Python virtual environment, you can install with
 `python -m pip install git+https://github.com/rohan1-alt/git-rewind.git`.
+
+## Recovery dashboard
+
+Run `git rewind ui` inside a trusted project and choose **Tools**. The same menu is in
+`git rewind widget`. Everything below runs locally. The VS Code extension can open the
+widget when this CLI is installed. The standalone extension does not embed the dashboard.
+
+| Tool | What to try |
+|---|---|
+| Time Machine | Pick a file, then drag the tape slider. Browse every committed tree reachable from HEAD, including unchanged files. The selected path follows you until it disappears or is renamed. |
+| Selective recovery | In Time Machine, Lost code or the graph, select lines or a function and click **Save selection**. **Save file** exports the full text. Both download a separate .recovered.txt file. |
+| Branch graph | Pick a commit on the local or remote lanes to see its parents' history, story and tree. The graph shows up to 100 commits, including tags. |
+| Commit story | Read a factual summary based on the author and paths added, edited or deleted. Merges compare against their first parent. |
+| Panic button | Inspect ongoing operations, unmerged paths, recent resets, detached HEAD, edits and available checkpoints before acting. |
+| Conflicts | Expand an unmerged file to compare both index stages and their common base. Review the suggestion, edit the working file yourself, test it, then stage it. During rebase the sides have special meanings. |
+| Lost code | Search for literal text in recent history, deleted versions, stashes, snapshots and reflog-only commits. Deep search also scans unreachable objects, including dropped stashes. |
+| Repository health | Check branch tips older than 90 days, committed files of at least 5 MiB and potentially sensitive filenames. This is a filename heuristic. Review every finding manually. |
+| Projects | Monitor the branch, latest commit, edits, operations and snapshot count of every folder registered for this session. Select a project to open it. |
+| Simulate & Airbag | Preview a supported Git operation without running it. Use the terminal guard to save a restore point before executing. |
+
+File recovery supports UTF-8 text up to 2 MiB. A selected snippet uses editor line endings.
+Lost code searches up to 30 current stashes, 100 snapshots, 100 reflog-only commits,
+100 deletions and 100 recent commits. Deep mode adds up to 200 unreachable commits.
+Results stop at 80 distinct file versions. Git's garbage collection can remove unreachable
+objects. Files Git never recorded cannot be searched. Scans on large repositories can take time.
+
+### Multiple projects
+
+```sh
+git rewind -C /path/to/one ui --repo /path/to/two --repo /path/to/three
+```
+
+The dashboard refreshes **Projects** every 15 seconds. It only reads folders you register.
+Keep the tokenized URL private. Use trusted local repositories, as Git configuration,
+filters and hooks can execute programs.
+
+### Command simulator and Airbag
+
+```sh
+git rewind simulate reset --hard HEAD~1
+git rewind simulate clean -fd
+git rewind guard switch feature
+```
+
+The first two commands only produce a preview. The last command asks for confirmation,
+saves a snapshot and then switches to an existing branch named feature. Review your
+current branch and destination before confirming. Use `git rewind points` to locate
+the checkpoint and return to its original branch before restoring it.
+
+| Supported syntax after simulate or guard | Preview |
+|---|---|
+| `reset [--mixed / --hard / --soft] REF` | Commits leaving the branch and changes to staging, tracked files or history, according to mode |
+| `clean -fd` | Git's dry run from the repository root |
+| `switch LOCAL_BRANCH` | Committed differences between the branches |
+| `merge REF` | Predicted merge tree and conflicts when supported by Git, otherwise branch differences |
+| `rebase REF` | Candidate commits to replay |
+| `cherry-pick REF` | File statistics from the selected commit |
+
+Use a single revision such as HEAD~1, a branch or a commit ID. The simulator accepts
+these forms only. Local edits, ignored files, hooks, configuration and conflict resolution
+can affect actual results. The web interface has no command execution endpoint.
+
+**Only commands run through git rewind guard get Airbag protection.** Ordinary git calls
+and other applications bypass it. Guard refuses staged changes, detached HEAD and interrupted
+operations. Commit or stash staged work first. It stops on backup failure and keeps the
+checkpoint even when the Git operation fails. The newest 100 restore points are retained.
+Save open editor buffers separately. Ignored files, empty folders and files inside submodules
+are outside snapshots. A snapshot is local to the repository and cannot replace external backups.
+
+### Optional desktop tray
+
+From a checkout with Git and Python installed, run once:
+
+```sh
+python -m pip install ".[tray]"
+```
+
+Launch **git-rewind-tray** from your Python scripts directory. On Windows you can
+create a desktop shortcut to **git-rewind-tray.exe**. Pick one or more trusted folders.
+Use the tray menu to open the dashboard, open a project widget, save its files from disk,
+or quit. The tray process owns the server. Closing a browser window leaves it running.
+
+The optional launcher uses pystray and Pillow. The graphical folder chooser needs Tk.
+A desktop with a working notification area and menu support is required. On Linux use an
+AppIndicator-compatible desktop. To skip the chooser, run `git rewind tray /path/to/one /path/to/two`.
+The CLI and dashboard still use only the standard library.
 
 ## Recover a single file in VS Code
 
@@ -144,6 +230,7 @@ Restore points record the working-tree version of a file. If you stage one versi
 ```
 pip install -e .
 python -m unittest discover -s tests -v
+node --test tests/studio.test.js vscode/test.js
 ```
 
 For setup instructions, bug reports, and pull requests, see the [contribution guide](CONTRIBUTING.md).

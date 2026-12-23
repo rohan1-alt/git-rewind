@@ -11,7 +11,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 from ._page import PAGE
-from .core import RewindError, ago
+from .core import Repo, RewindError, ago
+from .studio import inspect
 
 LOCK = threading.Lock()
 
@@ -115,7 +116,8 @@ def act(repo, path, body):
     raise RewindError("Unknown action.")
 
 
-def make_server(repo):
+def make_server(repo, projects=None):
+    roots = [repo.top] + [os.path.abspath(p) for p in projects or []]
     token = secrets.token_urlsafe(16)
 
     class Handler(BaseHTTPRequestHandler):
@@ -128,6 +130,8 @@ def make_server(repo):
             self.send_header("Content-Type", ctype + "; charset=utf-8")
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "no-store")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("X-Frame-Options", "DENY")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.end_headers()
             self.wfile.write(data)
@@ -145,6 +149,12 @@ def make_server(repo):
                 return False
             return True
 
+        def project(self):
+            index = self.headers.get("X-Project", "0")
+            if index not in {str(i) for i in range(len(roots))}:
+                raise RewindError("Choose a registered project.")
+            return Repo(roots[int(index)])
+
         def do_GET(self):
             if not self.guard():
                 return
@@ -154,8 +164,9 @@ def make_server(repo):
             if u.path == "/api/state" and self.authed():
                 try:
                     with LOCK:
-                        return self.send(200, json.dumps(state(repo)))
-                except RewindError as err:
+                        result = state(self.project())
+                    return self.send(200, json.dumps(result))
+                except (RewindError, OSError) as err:
                     return self.send(400, json.dumps({"error": str(err)}))
             if u.path != "/api/state":
                 self.send(404, json.dumps({"error": "Not found"}))
@@ -165,11 +176,18 @@ def make_server(repo):
                 return
             try:
                 n = int(self.headers.get("Content-Length") or 0)
+                if not 0 <= n <= 10000:
+                    raise RewindError("Invalid request length.")
                 body = json.loads(self.rfile.read(min(n, 10000)) or b"{}")
-                with LOCK:
-                    msg = act(repo, urlparse(self.path).path, body)
+                selected = self.project()
+                path = urlparse(self.path).path
+                if path == "/api/inspect" and isinstance(body, dict):
+                    msg = inspect(selected, body, roots)
+                else:
+                    with LOCK:
+                        msg = act(selected, path, body)
                 self.send(200, json.dumps(msg if isinstance(msg, dict) else {"message": msg}))
-            except RewindError as err:
+            except (RewindError, OSError) as err:
                 self.send(400, json.dumps({"error": str(err)}))
             except ValueError:
                 self.send(400, json.dumps({"error": "Bad request"}))
@@ -196,8 +214,8 @@ def open_window(url, widget=False):
     webbrowser.open(url)
 
 
-def serve(repo, open_browser=True, widget=False):
-    httpd, token = make_server(repo)
+def serve(repo, open_browser=True, widget=False, projects=None):
+    httpd, token = make_server(repo, projects)
     url = "http://127.0.0.1:%d/?t=%s" % (httpd.server_address[1], token)
     if widget:
         url += "&widget=1"

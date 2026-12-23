@@ -3,7 +3,9 @@
 from pathlib import Path
 
 _ROOT = Path(__file__).parent
-_THEME = (_ROOT / "theme.css").read_text(encoding="utf-8")
+_THEME = "\n".join((_ROOT / name).read_text(encoding="utf-8")
+                   for name in ("theme.css", "studio.css"))
+_STUDIO = (_ROOT / "studio.js").read_text(encoding="utf-8")
 _DECK = (_ROOT / "deck.js").read_text(encoding="utf-8")
 
 PAGE = r"""<!doctype html>
@@ -18,10 +20,12 @@ PAGE = r"""<!doctype html>
 <rect width="32" height="32" rx="8" fill="#ff572c"/>
 <path fill="#181b1c" d="M5 16 15 9v14zm10 0L25 9v14z"/></svg>
 Git Rewind
-<button class="push" id="pin" hidden>Pin on top</button>
+<button class="push" id="tools" aria-expanded="false" aria-controls="toolsMenu">Tools ▾</button>
+<button id="pin" hidden>Pin on top</button>
 <button id="refresh" aria-label="Refresh" title="Refresh">
 <svg width="16" height="16" viewBox="0 0 20 20" stroke="currentColor" fill="none" stroke-width="1.8"><path d="M17 8a7 7 0 1 0 0 5M17 2v6h-6"/></svg></button>
 </header>
+<div id="toolsMenu" hidden></div>
 <div class="hero">
 
 <h1>Connecting…</h1>
@@ -35,6 +39,7 @@ Git Rewind
 <button id="save" class="push" disabled>+ Snapshot</button>
 </nav>
 <div class="grid"><div id="list"></div><section id="detail" aria-live="polite">Loading history…</section></div>
+<section id="studio" hidden></section>
 <footer><span>Local only</span><span class="push" id="updated"></span></footer>
 <dialog><form>
 <h2 id="title"></h2><p id="copy"></p>
@@ -47,7 +52,8 @@ Git Rewind
 <script>
 const app=document.querySelector('main'), $=q=>app.querySelector(q);
 __DECK__
-const syncDeck=createDeck(app,select);
+const syncDeck=createDeck(app,i=>app.dataset.tool==='machine'?browseStep(i):select(i));
+const project=new URLSearchParams(location.search).get('project')||'0';
 const compact=new URLSearchParams(location.search).has('widget');
 if(compact) app.style.maxWidth='470px';
 const dialog=$('dialog'), panel=$('#detail'), list=$('#list');
@@ -66,7 +72,7 @@ function notice(text){
 }
 async function api(path,data){
  const r=await fetch('/api/'+path,{
-   headers:{'X-Token':'__TOKEN__','Content-Type':'application/json'},
+   headers:{'X-Token':'__TOKEN__','X-Project':project,'Content-Type':'application/json'},
    method:data?'POST':'GET',body:JSON.stringify(data)
  });
  const result=await r.json();
@@ -155,11 +161,11 @@ function switchTo(tab){
  mode=tab;index=0;list.scrollTop=0;render();
 }
 async function load(manual=false){
- if(loading||writing||dialog.open)return;
+ if(loading||writing||dialog.open||app.dataset.tool)return;
  loading=true;
  try{
    const next=await api('state');
-   if(writing||dialog.open)return;
+   if(writing||dialog.open||app.dataset.tool)return;
    if(JSON.stringify(state)!==JSON.stringify(next)||manual){
      const old=state?.[mode][index];
      if(!old||state.head!==next.head||state.branch!==next.branch) index=0;
@@ -168,7 +174,7 @@ async function load(manual=false){
      render();
    }else $('#updated').textContent='Checked '+new Date().toLocaleTimeString();
  }catch(e){
-   if(!dialog.open&&!writing){
+   if(!app.dataset.tool&&!dialog.open&&!writing){
      ++revision;syncDeck(0,0);state=null;list.replaceChildren();$('#save').disabled=true;
      $('#status').textContent='Disconnected';
      panel.textContent='Refresh or restart Git Rewind. '+e.message;
@@ -216,7 +222,7 @@ $('#timeline').onclick=()=>switchTo('steps');
 $('#points').onclick=()=>switchTo('points');
 $('#refresh').onclick=()=>load(true);
 app.addEventListener('keydown',e=>{
- if(e.target.type==='range'||!state||dialog.open||!list.children.length||!['ArrowUp','ArrowDown'].includes(e.key))return;
+ if(app.dataset.tool||e.target.type==='range'||!state||dialog.open||!list.children.length||!['ArrowUp','ArrowDown'].includes(e.key))return;
  e.preventDefault();
  const i=Math.max(0,Math.min(list.children.length-1,index+(e.key==='ArrowUp'?-1:1)));
  select(i);list.children[i].focus();
@@ -235,7 +241,8 @@ pin.onclick=async()=>{
    });
  }catch(e){notice('Pin unavailable. Keep this window beside your editor.')}
 };
+__STUDIO__
 load();
 setInterval(()=>{if(!app.ownerDocument.hidden)load()},15000);
 window.addEventListener('focus',()=>load());
-</script></html>""".replace("__THEME__", _THEME).replace("__DECK__", _DECK)
+</script></html>""".replace("__THEME__", _THEME).replace("__DECK__", _DECK).replace("__STUDIO__", _STUDIO)

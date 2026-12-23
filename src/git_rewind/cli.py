@@ -231,7 +231,7 @@ def cmd_snapshot(repo, a):
 
 def cmd_ui(repo, a):
     from .webui import serve
-    serve(repo, open_browser=not a.no_open, widget=a.cmd == "widget")
+    serve(repo, open_browser=not a.no_open, widget=a.cmd == "widget", projects=a.repo)
     return 0
 
 
@@ -314,6 +314,13 @@ def build_parser():
     l = sub.add_parser("lost", help="find and rescue lost commits, deleted branches, dropped stashes")
     l.add_argument("--list", dest="list_only", action="store_true")
     l.add_argument("--deep", action="store_true", help="slower, deeper scan (finds dropped stashes)")
+    for name in ("simulate", "guard"):
+        tool = sub.add_parser(name, parents=[common], help="preview or checkpoint a supported Git command")
+        tool.add_argument("words", nargs=argparse.REMAINDER)
+    for parser in (u, w):
+        parser.add_argument("--repo", action="append", default=[], help="additional trusted project to monitor")
+    tray = sub.add_parser("tray", help="open the optional system tray app")
+    tray.add_argument("paths", nargs="*", help="trusted projects or omit for folder picker")
     return p
 
 
@@ -324,7 +331,13 @@ def main(argv=None):
                 "restore": cmd_restore, "snapshot": cmd_snapshot, "prune": cmd_prune, "ui": cmd_ui,
                 "lost": cmd_lost, "widget": cmd_ui}
     try:
+        if a.cmd == "tray":
+            from .tray import main as launch
+            return launch(a.paths)
         repo = Repo(a.path)
+        if a.cmd in ("simulate", "guard"):
+            from .guard import command
+            return command(repo, a)
         return handlers[a.cmd](repo, a)
     except RewindError as err:
         print(red("Error: ") + str(err), file=sys.stderr)
