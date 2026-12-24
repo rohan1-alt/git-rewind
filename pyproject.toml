@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "git-rewind"
 dynamic = ["version"]
-description = "Undo almost anything in Git without ever losing work: plain-English timeline, safe snapshots, real redo."
+description = "Preview Git history changes, save checkpoints and recover local files."
 readme = "README.md"
 requires-python = ">=3.8"
 license = { text = "MIT" }
@@ -18,6 +18,12 @@ classifiers = [
   "Programming Language :: Python :: 3",
   "Topic :: Software Development :: Version Control :: Git",
 ]
+
+[project.optional-dependencies]
+tray = ["pystray>=0.19", "Pillow>=9"]
+
+[project.gui-scripts]
+git-rewind-tray = "git_rewind.tray:main"
 
 [project.scripts]
 git-rewind = "git_rewind.cli:main"
@@ -32,3 +38,6 @@ where = ["src"]
 Homepage = "https://github.com/rohan1-alt/git-rewind"
 Issues = "https://github.com/rohan1-alt/git-rewind/issues"
 Changelog = "https://github.com/rohan1-alt/git-rewind/blob/main/CHANGELOG.md"
+
+[tool.setuptools.package-data]
+git_rewind = ["theme.css", "deck.js", "studio.js", "studio.css"]

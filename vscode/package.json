@@ -1,0 +1,44 @@
+{
+  "name": "git-rewind",
+  "displayName": "Git Rewind",
+  "description": "Explore reflog history, compare snapshots and rescue individual files as unsaved copies.",
+  "publisher": "rohan1-alt",
+  "version": "0.3.0",
+  "license": "MIT",
+  "repository": {"type":"git","url":"https://github.com/rohan1-alt/git-rewind.git"},
+  "engines": {"vscode": "^1.85.0"},
+  "categories": ["SCM Providers", "Other"],
+  "extensionKind": ["workspace"],
+  "capabilities": {"untrustedWorkspaces":{"supported":false},"virtualWorkspaces":{"supported":false}},
+  "main": "./extension.js",
+  "scripts": {"test":"node --test test.js"},
+  "contributes": {
+    "viewsContainers": {"activitybar":[{"id":"gitRewind","title":"Git Rewind","icon":"rewind.svg"}]},
+    "views": {"gitRewind":[{"id":"rewind.history","name":"Recovery"}]},
+    "commands": [
+      {"command":"rewind.visual","title":"Git Rewind: Open Visual Timeline","icon":"$(graph)"},
+      {"command":"rewind.refresh","title":"Git Rewind: Refresh","icon":"$(refresh)"},
+      {"command":"rewind.snapshot","title":"Git Rewind: Save Snapshot","icon":"$(device-camera)"},
+      {"command":"rewind.widget","title":"Git Rewind: Open Desktop Widget","icon":"$(link-external)"},
+      {"command":"rewind.compare","title":"Git Rewind: Compare With HEAD","icon":"$(diff)"},
+      {"command":"rewind.rescue","title":"Git Rewind: Open Recovered Copy","icon":"$(files)"},
+      {"command":"rewind.file","title":"Git Rewind: Explore File History","icon":"$(history)"}
+    ],
+    "menus": {
+      "view/title":[
+        {"command":"rewind.visual","when":"view == rewind.history","group":"navigation@0"},
+        {"command":"rewind.snapshot","when":"view == rewind.history","group":"navigation@1"},
+        {"command":"rewind.widget","when":"view == rewind.history","group":"navigation@2"},
+        {"command":"rewind.refresh","when":"view == rewind.history","group":"navigation@3"}
+      ],
+      "view/item/context":[
+        {"command":"rewind.rescue","when":"view == rewind.history && viewItem == recoverable","group":"inline"}
+      ],
+      "commandPalette":[
+        {"command":"rewind.compare","when":"false"},
+        {"command":"rewind.rescue","when":"false"}
+      ],
+      "editor/title":[{"command":"rewind.file","when":"resourceScheme == file","group":"navigation@90"}]
+    }
+  }
+}
