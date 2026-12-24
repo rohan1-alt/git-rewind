@@ -97,3 +97,25 @@ test('tool menu renders the graph and all read-only reports',async()=>{
     assert.ok(calls.some(c=>c.tool===tool),tool);
   }
 });
+
+test('time machine keeps the active file filter while scrubbing',async()=>{
+  const {context,studio}=page();
+  await context.openTool('machine');
+  const filter=studio.querySelector('input');
+  filter.value='demo';
+  filter.oninput();
+  await context.browseStep(1);
+  assert.equal(studio.querySelector('input').value,'demo');
+});
+
+test('editing the proposed command clears the old simulation',async()=>{
+  const {context,studio}=page();
+  await context.openTool('simulate');
+  await studio.querySelectorAll('button').find(b=>b.textContent==='Simulate').click();
+  assert.ok(studio.querySelector('pre'));
+  const input=studio.querySelector('input');
+  input.value='git clean -fd';
+  input.oninput();
+  assert.equal(studio.querySelectorAll('pre').length,1); // Only the static Airbag example remains.
+  assert.equal(input.readOnly,false);
+});

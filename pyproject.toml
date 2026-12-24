@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "git-rewind"
 dynamic = ["version"]
-description = "Undo almost anything in Git without ever losing work: plain-English timeline, safe snapshots, real redo."
+description = "Preview Git history changes, save checkpoints and recover local files."
 readme = "README.md"
 requires-python = ">=3.8"
 license = { text = "MIT" }

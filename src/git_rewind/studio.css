@@ -46,3 +46,24 @@ main[data-tool] #refresh{display:none}
  #pin{font-size:11px;padding:7px}
 }
 @container(max-width:375px){header{flex-wrap:wrap}#pin{order:4}#toolsMenu button b{display:none}}
+
+#studio .split>*,#studio .versions>*{min-width:0}
+#studio .commitGraph button code{overflow:hidden;text-overflow:ellipsis}
+#studio .commitGraph button:focus-visible{outline-offset:-2px}
+#studio .row h2{min-width:0;margin:0}
+#studio>.row{margin-bottom:14px}
+#studio .toolList>button{overflow-wrap:anywhere}
+#studio .toolList>button code{display:block;margin-top:4px}
+#studio .row input:read-only{opacity:.78}
+#studio button:disabled{cursor:default}
+#studio .subtle, #studio .statusline{overflow-wrap:anywhere}
+#studio textarea:focus-visible{outline:2px solid var(--orange);outline-offset:2px}
+#studio .versions pre{tab-size:4}
+#studio .row label{cursor:pointer}
+#studio .row label input{accent-color:var(--accent)}
+@container(max-width:380px){
+ #studio .row h2{font-size:18px}
+ #studio .row button{padding:8px}
+ #studio .row{gap:7px}
+ .totals{flex-wrap:wrap;gap:5px 12px}
+}

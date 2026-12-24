@@ -242,3 +242,88 @@ class StudioTests(unittest.TestCase):
         for q in ("",None,"bad\nquery"):
             with self.assertRaises(RewindError):
                 studio.search(self.repo,q,False)
+
+    def test_failed_reset_keeps_preflight_checkpoint(self):
+        self.path.write_text("precious")
+        self.assertEqual(cli.main(["-C",str(self.d),"--last","-y"]),1)
+        point=self.repo.points()[0]
+        self.assertEqual(self.git("show",point["snap"]+":note.txt"),"precious")
+        self.assertEqual(self.repo.head(),self.b)
+
+    def test_redo_uses_this_branch_even_if_another_has_a_newer_point(self):
+        self.repo.snapshot("main checkpoint")
+        self.git("switch","-qc","second")
+        self.repo.snapshot("other checkpoint")
+        self.git("switch","-q","main")
+        self.commit("later")
+        self.assertEqual(cli.main(["-C",str(self.d),"redo","-y"]),0)
+        self.assertEqual(self.repo.head(),self.b)
+
+    def test_refuse_branch_change_during_confirmation(self):
+        def switch(*args):
+            self.git("switch","-qc","third")
+            return True
+        with patch.object(cli,"ask",side_effect=switch):
+            self.assertEqual(cli.main(["-C",str(self.d),"--last"]),1)
+        self.assertEqual(self.repo.position(),("third",self.b))
+        self.assertFalse(self.repo.points())
+
+    def test_reject_staged_only_version_before_destructive_reset(self):
+        self.path.write_text("first draft")
+        self.git("add",".")
+        self.path.write_text("second draft")
+        before=self.state()
+        self.assertEqual(cli.main(["-C",str(self.d),"--last","--hard","-y"]),1)
+        self.assertEqual(self.state(),before)
+        self.assertEqual(self.git("show",":note.txt"),"first draft")
+
+    def test_preserve_ignored_file_obstructing_hard_reset(self):
+        config=self.d/"local.cfg"
+        config.write_text("tracked")
+        old=self.commit("config")
+        config.unlink()
+        (self.d/".gitignore").write_text("local.cfg\n")
+        self.commit("remove config")
+        config.write_text("private")
+        with self.assertRaisesRegex(RewindError,"ignored"):
+            guarded(self.repo,["reset","--hard",old],lambda p:True)
+        self.assertEqual(cli.main(["-C",str(self.d),"--last","--hard","-y"]),1)
+        self.assertEqual(config.read_text(),"private")
+        self.assertFalse(self.repo.points())
+
+    def test_clean_rechecks_new_files_after_confirmation(self):
+        def approve(plan):
+            (self.d/"late.txt").write_text("new")
+            return True
+        with self.assertRaisesRegex(RewindError,"plan changed"):
+            guarded(self.repo,["clean","-fd"],approve)
+        self.assertTrue((self.d/"late.txt").exists())
+
+    def test_snapshot_reason_cannot_change_saved_position(self):
+        self.repo.snapshot("message\nhead: "+self.a+"\nbranch: other")
+        point=self.repo.points()[0]
+        self.assertEqual(point["head"],self.b)
+        self.assertEqual(point["branch"],"main")
+        self.assertNotIn("\n",point["reason"])
+
+    def test_negative_prune_never_removes_a_point(self):
+        self.repo.snapshot("keep")
+        before=self.repo.points()
+        with self.assertRaises(RewindError):
+            self.repo.prune(-1)
+        self.assertEqual(self.repo.points(),before)
+
+    def test_same_named_tag_does_not_hide_branch(self):
+        self.git("tag","main",self.a)
+        self.assertEqual(self.repo.branch(),"main")
+        self.assertEqual(self.repo.timeline()[0]["sha"],self.b)
+
+    def test_refuse_expired_point_before_reset(self):
+        self.repo.snapshot()
+        point=self.repo.points()[0]
+        self.repo.prune(0)
+        self.commit("fresh")
+        before=self.state()
+        with self.assertRaises(RewindError):
+            self.repo.restore_point(point)
+        self.assertEqual(self.state(),before)

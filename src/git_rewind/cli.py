@@ -5,7 +5,7 @@ import sys
 
 from . import __version__
 from . import ui
-from .core import REWIND_ENV, Repo, RewindError, ago
+from .core import Repo, RewindError, ago
 from .ui import S, bold, can_interact, clip, cyan, dim, green, magenta, pick, red, yellow
 
 
@@ -42,7 +42,7 @@ def make_preview(repo, entries, head):
             target = entries[i + 1]["sha"]
             cache[i] = (repo.commits_between(target, head),
                         repo.commits_between(head, target),
-                        repo.git("diff", "--shortstat", target, head, check=False))
+                        repo.git("diff", "--shortstat", head, target, "--", check=False))
         removed, restored, stat = cache[i]
         bar = "  " + dim(S["bar"]) + " "
         room = width - 14
@@ -76,7 +76,7 @@ def show_plan(repo, entry, target, head, a):
         print("    %s %s %s" % (red(S["minus"]), sha, subj))
     for sha, subj in restored:
         print("    %s %s %s" % (green(S["plus"]), sha, subj))
-    stat = repo.git("diff", "--stat", target, head)
+    stat = repo.git("diff", "--stat", head, target, "--")
     if stat:
         print(dim("\n" + "\n".join("  " + l for l in stat.splitlines())))
     if removed:
@@ -86,7 +86,8 @@ def show_plan(repo, entry, target, head, a):
                          "you would need to force-push. If others use this branch, "
                          "consider 'git revert' instead." % ", ".join(remotes[:2])))
     if repo.is_dirty():
-        print(dim("\n  You have uncommitted changes. They are saved first and kept in place."))
+        print(yellow("\n  Local edits will be replaced after a snapshot." if a.hard else
+                     "\n  Git will stop if it cannot keep local edits."))
 
 
 # ---------- commands ----------
@@ -95,12 +96,13 @@ def cmd_undo(repo, a):
     if busy:
         raise RewindError("You are in the middle of %s. Finish it, or abort it "
                           "(for example: git rebase --abort or git merge --abort), then try again." % busy)
+    where, head = repo.position()
     entries = repo.timeline(a.limit)
     if len(entries) < 2:
         raise RewindError("There is nothing to undo yet.")
     steps = entries[:-1]
-    head = repo.head()
-    where = repo.branch()
+    if entries[0]["sha"] != head:
+        raise RewindError("History changed. Run the command again.")
     if where is None:
         print(yellow("Note: you are on a detached HEAD, so this shows HEAD's history."))
 
@@ -147,32 +149,24 @@ def cmd_undo(repo, a):
         print("  Cancelled. Nothing changed.")
         return 0
 
-    ref = repo.snapshot("before undoing: " + entry["text"])
-    try:
-        repo.git("reset", "--hard" if a.hard else "--keep", target, env=REWIND_ENV)
-    except RewindError as err:
-        print(red("\n  Could not undo safely: ") + str(err))
-        print("  Your files were not touched. Re-run with --hard to force it "
-              "(your uncommitted work is still saved and can be brought back "
-              "with 'git rewind redo').")
-        repo.git("update-ref", "-d", ref)
-        return 1
+    repo.undo_to(entry["text"], target, a.hard, (where, head))
     print(green("\n  Done.") + " You are back at %s." % repo.short(target))
     print("  Changed your mind?  " + bold("git rewind redo"))
     return 0
 
 
 def cmd_redo(repo, a):
-    pts = repo.points()
+    expected = repo.position()
+    pts = [p for p in repo.points() if p["branch"] == (expected[0] or "(detached)")]
     if not pts:
-        raise RewindError("There is no restore point to go back to yet.")
+        raise RewindError("There is no restore point on this branch yet.")
     p = pts[0]
     print("  Latest restore point: %s on '%s' (%s)" % (p["reason"], p["branch"], ago(p["time"])))
     if not ask("  Restore it?", a.yes):
         print("  Cancelled. Nothing changed.")
         return 0
-    repo.restore_point(p)
-    print(green("  Restored.") + " Branch and files are back as they were.")
+    repo.restore_point(p, expected)
+    print(green("  Restored saved files and branch position."))
     return 0
 
 
@@ -213,11 +207,12 @@ def cmd_show(repo, a):
 
 
 def cmd_restore(repo, a):
+    expected = repo.position()
     p = _point(repo, a.number)
     if not ask("  Restore point %d?" % a.number, a.yes):
         print("  Cancelled. Nothing changed.")
         return 0
-    repo.restore_point(p)
+    repo.restore_point(p, expected)
     print(green("  Restored."))
     return 0
 
@@ -281,7 +276,7 @@ def cmd_lost(repo, a):
 def build_parser():
     p = argparse.ArgumentParser(
         prog="git rewind",
-        description="Undo almost anything in Git, without ever losing work. "
+        description="Preview a local Git undo and save a checkpoint before moving history. "
                     "Run with no command to pick a recent step and undo it.")
     p.add_argument("--version", action="version", version="git-rewind " + __version__)
     p.add_argument("-C", dest="path", default=".", help="run in this directory")
@@ -290,7 +285,7 @@ def build_parser():
     p.add_argument("--pick", type=int, help="undo step number N (for scripts)")
     p.add_argument("--dry-run", action="store_true", help="show the plan, change nothing")
     p.add_argument("--hard", action="store_true",
-                   help="also overwrite uncommitted changes that conflict (they stay saved)")
+                   help="reset tracked files after taking a working-tree snapshot")
     p.add_argument("-y", "--yes", action="store_true", help="do not ask for confirmation")
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("-y", "--yes", action="store_true", default=argparse.SUPPRESS,
@@ -339,11 +334,11 @@ def main(argv=None):
             from .guard import command
             return command(repo, a)
         return handlers[a.cmd](repo, a)
-    except RewindError as err:
+    except (RewindError, OSError) as err:
         print(red("Error: ") + str(err), file=sys.stderr)
         return 1
     except (KeyboardInterrupt, EOFError):
-        print("\n  Cancelled. Nothing changed.")
+        print("\n  Interrupted. Check git status before continuing.")
         return 130
 
 

@@ -20,7 +20,7 @@ PAGE = r"""<!doctype html>
 <rect width="32" height="32" rx="8" fill="#ff572c"/>
 <path fill="#181b1c" d="M5 16 15 9v14zm10 0L25 9v14z"/></svg>
 Git Rewind
-<button class="push" id="tools" aria-expanded="false" aria-controls="toolsMenu">Tools ▾</button>
+<button class="push" id="tools" disabled aria-expanded="false" aria-controls="toolsMenu">Tools ▾</button>
 <button id="pin" hidden>Pin on top</button>
 <button id="refresh" aria-label="Refresh" title="Refresh">
 <svg width="16" height="16" viewBox="0 0 20 20" stroke="currentColor" fill="none" stroke-width="1.8"><path d="M17 8a7 7 0 1 0 0 5M17 2v6h-6"/></svg></button>
@@ -82,6 +82,7 @@ async function api(path,data){
 function context(){return {branch:state.branch,head:state.head}}
 function blocked(){return state.busy || !state.head || !state.branch}
 function render(){
+ $('#tools').disabled=false;
  $('h1').textContent=$('h1').title=state.name;
  $('#branch').textContent=$('#branch').title=state.branch||'Detached HEAD';
  $('#hash').textContent=state.head?.slice(0,7)||'';
@@ -138,7 +139,8 @@ async function select(i){
    const result=await api('preview',data);
    if(request!==revision)return;
    summary.className='totals';
-   summary.replaceChildren(node('span',result.removed+' out','out'),node('span',result.restored+' back','back'));
+   summary.replaceChildren(node('span','Commits removed: '+result.removed,'out'),
+     node('span','Restored: '+result.restored,'back'));
    if(result.commits){
      const details=node('details','');
      details.append(node('summary','Affected commits (up to 8)'),
@@ -165,7 +167,7 @@ async function load(manual=false){
  loading=true;
  try{
    const next=await api('state');
-   if(writing||dialog.open||app.dataset.tool)return;
+   if(writing||reloadAfterWrite||dialog.open||app.dataset.tool)return;
    if(JSON.stringify(state)!==JSON.stringify(next)||manual){
      const old=state?.[mode][index];
      if(!old||state.head!==next.head||state.branch!==next.branch) index=0;
@@ -176,6 +178,7 @@ async function load(manual=false){
  }catch(e){
    if(!app.dataset.tool&&!dialog.open&&!writing){
      ++revision;syncDeck(0,0);state=null;list.replaceChildren();$('#save').disabled=true;
+     toggleTools(false);$('#tools').disabled=true;
      $('#status').textContent='Disconnected';
      panel.textContent='Refresh or restart Git Rewind. '+e.message;
    }
@@ -200,8 +203,9 @@ $('#save').onclick=()=>ask('snapshot',{context:context()},'Save a restore point'
 $('#cancel').onclick=()=>dialog.close();
 $('form').onsubmit=async e=>{
  e.preventDefault();
- if(writing)return;
+ if(writing||!pending)return;
  const {path,data}=pending;
+ pending=null;
  if(path==='snapshot')data.label=$('dialog input').value;
  writing=true;
  ++revision;
@@ -214,7 +218,7 @@ $('form').onsubmit=async e=>{
  }catch(err){notice(err.message)}
  finally{
    writing=false;app.inert=false;
-   if(loading)reloadAfterWrite=true;
+   if(loading){reloadAfterWrite=true;panel.replaceChildren();$('#save').disabled=true;}
    else await load(true);
  }
 };
@@ -222,7 +226,10 @@ $('#timeline').onclick=()=>switchTo('steps');
 $('#points').onclick=()=>switchTo('points');
 $('#refresh').onclick=()=>load(true);
 app.addEventListener('keydown',e=>{
- if(app.dataset.tool||e.target.type==='range'||!state||dialog.open||!list.children.length||!['ArrowUp','ArrowDown'].includes(e.key))return;
+ if(e.key==='Escape' && !toolMenu.hidden && !dialog.open){
+   toggleTools(false);$('#tools').focus();return;
+ }
+ if(!toolMenu.hidden||app.dataset.tool||e.target.type==='range'||!state||dialog.open||!list.children.length||!['ArrowUp','ArrowDown'].includes(e.key))return;
  e.preventDefault();
  const i=Math.max(0,Math.min(list.children.length-1,index+(e.key==='ArrowUp'?-1:1)));
  select(i);list.children[i].focus();

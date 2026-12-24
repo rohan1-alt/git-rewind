@@ -33,6 +33,7 @@ async function showBlob(parent,f,query=''){
  pane.append(node('h3',f.path));
  try{
    const {text}=await inspectGit('blob',{id:f.id});
+   if(pane.isConnected===false)return;
    const area=node('textarea','');
    area.readOnly=true;
    area.value=text;
@@ -56,22 +57,29 @@ function filePicker(parent,files,query='',previous=''){
  const split=box(parent,'split');
  const side=box(split), detail=box(split);
  const filter=field(side,'Filter paths');
+ let selected=files.find(f=>f.path===previous);
+ if(parent.dataset.machine)filter.value=machine.filter||'';
  const count=node('p','');
  side.append(count);
  const paths=box(side,'toolList');
  function display(){
-   const filtered=files.filter(f=>f.path.toLowerCase().includes(filter.value.toLowerCase()));
-   count.textContent=filtered.length+' files';
+   const needle=filter.value.trim().toLowerCase();
+   if(parent.dataset.machine)machine.filter=filter.value;
+   const filtered=files.filter(f=>f.path.toLowerCase().includes(needle));
+   count.textContent=filtered.length===0?(files.length?'No matching paths':'No files found'):
+     filtered.length+(filtered.length===1?' file':' files');
    paths.replaceChildren();
    let offset=0;
    function more(){
      for(const f of filtered.slice(offset,offset+100)){
        const b=button(f.path,()=>{
          for(const other of paths.children)other.setAttribute('aria-pressed',other===b);
+         selected=f;
          if(parent.dataset.machine)machine.file=f.path;
          return showBlob(detail,f,query);
        });
        b.title=f.path;
+       b.setAttribute('aria-pressed',f===selected);
        if(f.source)b.append(node('code',' · '+f.source+' · '+f.sha.slice(0,7)));
        paths.append(b);
      }
@@ -85,12 +93,7 @@ function filePicker(parent,files,query='',previous=''){
  }
  filter.oninput=display;
  display();
- const first=files.find(f=>f.path===previous);
- if(first){
-   const selected=Array.from(paths.children).find(b=>b.title===first.path);
-   if(selected)selected.setAttribute('aria-pressed',true);
-   showBlob(detail,first,query);
- }
+ if(selected)showBlob(detail,selected,query);
  else if(previous)detail.append(node('p',previous+' is absent at this revision.'));
  else if(files.length)detail.append(node('p','Pick a file to read or recover it.'));
 }
@@ -103,10 +106,14 @@ async function browseStep(i){
  const result=machine.result;
  result.replaceChildren(node('code',entry.sha.slice(0,7)),node('h3',entry.subject));
  const body=box(result);
+ body.textContent='Reading files…';
  body.dataset.machine='yes';
  try{
    const {files}=await inspectGit('tree',{sha:entry.sha});
-   if(ticket===machine.ticket)filePicker(body,files,'',machine.file);
+   if(ticket===machine.ticket && body.isConnected){
+     body.replaceChildren();
+     filePicker(body,files,'',machine.file);
+   }
  }catch(err){report(body,err)}
 }
 async function timeMachine(parent){
@@ -127,10 +134,15 @@ async function showStory(parent,sha){
    changed.append(node('summary',data.files.length+' changed paths'),
      node('pre',data.files.map(f=>f.status+'  '+f.path).join('\n')));
    target.append(changed);
-   target.append(button('Browse this revision',async()=>{
-     const {files}=await inspectGit('tree',{sha});
-     filePicker(target,files);
-   }));
+   const browse=button('Browse this revision',async()=>{
+     browse.disabled=true;
+     try{
+       const {files}=await inspectGit('tree',{sha});
+       browse.remove();
+       filePicker(target,files);
+     }finally{browse.disabled=false}
+   });
+   target.append(browse);
  }catch(err){report(target,err)}
 }
 function graphLayout(commits){
@@ -151,6 +163,7 @@ function graphLayout(commits){
 }
 async function graphView(parent){
  const {commits}=await inspectGit('graph');
+ if(!commits.length){parent.append(node('p','No commits to display.'));return}
  parent.append(node('p','Local and remote branch tips · up to 100 commits. Choose a commit for its story.'));
  const split=box(parent,'split'), chart=box(split,'commitGraph'), info=box(split);
  const lanes=graphLayout(commits), width=30+Math.max(0,...lanes)*15;
@@ -219,15 +232,17 @@ function searchView(parent){
  const go=button('Search',async()=>{
    go.disabled=true;
    const query=input.value;
+   input.readOnly=check.disabled=true;
    result.textContent='Searching local Git objects…';
    try{
      const {hits,limited}=await inspectGit('search',{query,deep:check.checked});
      result.replaceChildren();
      if(limited)result.append(node('p','Showing the first 80 matches.'));
      filePicker(result,hits,query);
-   }catch(err){report(result,err)}finally{go.disabled=false}
+   }catch(err){report(result,err)}finally{go.disabled=input.readOnly=check.disabled=false}
  },'primary');
  row.append(go);
+ input.oninput=check.onchange=()=>result.replaceChildren();
  input.onkeydown=e=>{if(e.key==='Enter')go.click()};
 }
 function simulator(parent){
@@ -238,16 +253,18 @@ function simulator(parent){
  const go=button('Simulate',async()=>{
    go.disabled=true;
    const command=input.value;
+   input.readOnly=true;
    result.textContent='Calculating…';
    try{
      const data=await inspectGit('simulate',{command});
      result.replaceChildren(node('h3',command),node('p',data.summary));
      for(const note of data.notes)result.append(node('p',note,'warn'));
      result.append(node('pre',data.files||'No file changes listed.'));
-   }catch(err){report(result,err)}finally{go.disabled=false}
+   }catch(err){report(result,err)}finally{go.disabled=false;input.readOnly=false}
  },'primary');
  row.append(go);
  input.onkeydown=e=>{if(e.key==='Enter')go.click()};
+ input.oninput=()=>result.replaceChildren();
  parent.append(node('h3','Airbag'),node('p','For a checkpoint before execution, use the guard command in your terminal. For example, to switch to an existing branch named feature:'),
    node('pre','git rewind guard switch feature'),node('p','Only guard commands are covered. Staged edits must be committed or stashed. Ignored files and submodule contents are excluded.'));
 }
@@ -305,7 +322,9 @@ async function openTool(id){
  const heading=box(studio,'row');
  heading.append(node('h2',title),button('← Timeline',()=>openTool('home'),'push'));
  const body=box(studio);
- try{await draw(body)}catch(err){report(body,err)}
+ const loading=node('p','Reading repository…','subtle');
+ body.append(loading);
+ try{await draw(body)}catch(err){report(body,err)}finally{loading.remove()}
 }
 tools.forEach(([id,title],i)=>{
  const b=button(title,()=>openTool(id));

@@ -198,7 +198,7 @@ Handy flags: `-y` skip confirmation, `-n 30` more history, `--pick N` for script
 ## What makes it different
 
 - **Automatic restore points.** Before each undo, it records the branch position and working-tree files, including untracked files that Git would ordinarily add.
-- **Redo.** Return to the latest restore point with `git rewind redo`.
+- **Redo.** Return to the latest restore point for your current branch with `git rewind redo`.
 - **Plain English.** "You merged 'feature' into this branch", not `HEAD@{3}: merge feature: Merge made by the 'ort' strategy`.
 - **Looks before it leaps.** Live preview, `--dry-run`, a warning if a local remote-tracking branch contains your current tip, and it refuses to run in the middle of a rebase or merge.
 - **Finds what Git "lost".** Deleted branches, dropped commits, dropped stashes.
@@ -207,8 +207,14 @@ Handy flags: `-y` skip confirmation, `-n 30` more history, `--pick N` for script
 ## How it keeps your work safe
 
 Restore points live under `refs/rewind/` in your repository. Creating one doesn't touch your branch,
-your staging area or your files. If an undo would overwrite your uncommitted edits, `git rewind` stops and
-tells you instead. The newest 100 restore points are kept automatically.
+your staging area or your files. The default undo uses Git's keep mode. A failed reset retains its
+checkpoint. Review `git status` and `git rewind points` before retrying.
+The newest 100 restore points are kept across branches.
+
+Hard reset can replace tracked edits. Git Rewind checks for ignored paths blocking the
+destination and stops if a file has both staged and unstaged edits. Save independent
+copies of important untracked and ignored files. Avoid editing the repository in
+another process during recovery. A preview and the subsequent Git command are separate steps.
 
 ## FAQ
 

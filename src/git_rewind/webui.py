@@ -107,11 +107,12 @@ def act(repo, path, body):
         item = selection(repo, body)
         if repo.is_dirty():
             raise RewindError("Commit or stash your changes before moving the branch.")
+        expected = (body["context"]["branch"], body["context"]["head"])
         if path == "/api/undo" and "ref" not in item:
-            repo.undo_to(item["text"], body["target"])
+            repo.undo_to(item["text"], body["target"], expected=expected)
             return "Rewound. Open Restore points to go back."
         if path == "/api/redo" and "ref" in item:
-            repo.restore_point(item)
+            repo.restore_point(item, expected)
             return "Restore point applied."
     raise RewindError("Unknown action.")
 

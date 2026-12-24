@@ -39,6 +39,8 @@ def blob(repo, obj):
 
 
 def graph(repo):
+    if not repo.head():
+        return []
     rows = repo.git("log", "--topo-order", "-100", "--branches", "--remotes", "--tags",
                     "HEAD", "--format=%H%x1f%P%x1f%D%x1f%s").splitlines()
     result = []

@@ -1,3 +1,3 @@
-"""git-rewind: undo almost anything in Git, without ever losing work."""
+"""git-rewind: preview and recover local Git history and files."""
 
-__version__ = "0.6.0"
+__version__ = "0.6.1"

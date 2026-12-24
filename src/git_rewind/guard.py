@@ -55,7 +55,7 @@ def simulate(repo, words):
         else:
             notes.append("File statistics describe the change in branch history only.")
         count = repo.git("rev-list", "--count", target + ".." + head)
-        notes.append(count + " commits would leave the current branch.")
+        notes.append("Commits leaving this branch: " + count)
         if count != "0" and repo.pushed(head):
             notes.append("HEAD is on a remote branch. Consider reverting shared changes.")
     elif op == "switch":
@@ -101,9 +101,14 @@ def guarded(repo, words, confirm):
     if plan["args"][0] == "switch":
         if repo.git("rev-parse", "--verify", "refs/heads/"+plan["args"][1]) != plan["target"]:
             raise RewindError("Destination changed. Review again.")
+    if plan["args"][:2] == ["reset", "--hard"] or plan["args"][0] in ("switch", "merge", "rebase", "cherry-pick"):
+        repo.check_ignored(plan["target"])
+    if simulate(repo, words) != plan:
+        raise RewindError("The plan changed during confirmation. Review it again.")
     point = repo.snapshot("Airbag before " + " ".join(words))
-    if (head, branch) != (repo.head(), repo.branch()):
-        raise RewindError("Branch changed during backup. Operation cancelled.")
+    repo.verify_position((branch, head))
+    if not repo.ok("diff", "--cached", "--quiet", "HEAD", "--"):
+        raise RewindError("Staging changed during backup. Operation cancelled.")
     print("Saved " + point)
     # Let Git own the terminal for editors, progress and conflict hints.
     return subprocess.call(["git"] + plan["args"], cwd=repo.top)
